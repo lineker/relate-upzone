@@ -95,8 +95,8 @@ They are **not** required to run the agent against the committed `upzone.rl`.
 ### 1 — Clone and create the virtual environment
 
 ```bash
-git clone <repo-url>
-cd relate-hackathon
+git clone https://github.com/lineker/upzone
+cd upzone
 
 # Create and activate the venv
 python3 -m venv .venv
@@ -268,6 +268,13 @@ Then add to your MCP client config:
 ```
 
 Claude Code can then query the graph directly with Cypher.
+
+> **Note on `.mcp.json`:** The repo includes a `.mcp.json` with a pre-filled
+> `Authorization` header. This is the Relate server's own auto-generated local
+> credential (stored in `upzone.rl.auth-token`), not a third-party API key.
+> It is specific to the committed `upzone.rl` and grants access only to the
+> local MCP server you are running yourself. No external service or account is
+> involved.
 
 ### Sample questions you can ask an AI agent
 
