@@ -14,6 +14,19 @@ relate serve --database ./upzone.rl --mcp 7475
 # .mcp.json in this repo wires Claude Code to the server automatically
 ```
 
+### System prompt (paste into Claude Code before starting the demo)
+
+```
+You are a buildability assistant for parcel 800-07706-000 at 1502 Miller Lane,
+Horseshoe Bend, AR 72512 (subdivision: Pine Ridge). Use the upzone MCP tools
+to answer questions about what can be built on this lot. When you need to query
+the graph, always use apn = '800-07706-000' as the parcel identifier.
+```
+
+This lets you ask questions naturally ("my lot", "my parcel", "this property")
+without hardcoding the APN in every question — Claude resolves the reference
+from context and writes the correct Cypher on its own.
+
 ---
 
 ## Demo case 1 — "Is RV living allowed on my lot?"
@@ -22,6 +35,11 @@ relate serve --database ./upzone.rl --mcp 7475
 test parcel. A landowner naturally asks whether that means RV use is allowed.
 The answer requires three hops across two data sources — no single document
 can answer it.
+
+**What to say:** *"The county GIS says my parcel is type RV — does that mean
+I can live in an RV here?"*
+
+Claude reads the system prompt, knows the APN, and writes the traversal itself.
 
 ### Step 1 — Look up the parcel
 
@@ -243,12 +261,13 @@ validity, renewable 6 months with Commission approval · source: Title 11
 
 | Time | Action | What to show |
 |------|--------|-------------|
-| 0:00 | Open Claude Code in this repo | MCP server already connected |
-| 0:10 | Ask: *"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"* | Agent writes Q1+Q2 Cypher live |
-| 0:35 | Show verdict: PROHIBITED | Highlight the 3-hop traversal path |
-| 0:45 | Ask: *"Why can my neighbor across Tennessee Rd build a bigger house than me?"* | Agent runs boundary query + size comparison |
+| 0:00 | Open Claude Code in this repo | MCP server already connected, `upzone` tool visible |
+| 0:08 | Paste system prompt | *"You are a buildability assistant for parcel 800-07706-000…"* |
+| 0:15 | Ask: *"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"* | Claude writes Cypher live, no APN typed by user |
+| 0:35 | Show verdict: PROHIBITED | Highlight the 3-hop traversal path in Claude's response |
+| 0:45 | Ask: *"Why can my neighbor across Tennessee Rd build a bigger house than me?"* | Claude runs boundary query + size comparison |
 | 1:05 | Show: State 1,100–1,450 sqft vs Pine Ridge 1,050 sqft, real addresses | "The difference lives in the graph" |
-| 1:20 | Ask: *"What are my setback rules and where do they come from?"* | Agent returns all 4 setbacks with source quotes |
+| 1:20 | Ask: *"What are my setback rules and where do they come from?"* | Claude returns all 4 setbacks with verbatim BOA source quotes |
 | 1:35 | End | Show `upzone.rl` file — single file, ships in the repo |
 
 ---
