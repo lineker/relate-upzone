@@ -1,0 +1,31 @@
+OCR 012023-Municipal-Code-Beginning-Title-6.pdf
+  012023-Municipal-Code-Beginning-Title-6.pdf: 80 pages @ 300 DPI
+    ...page 10/80
+    ...page 20/80
+    ...page 30/80
+    ...page 40/80
+    ...page 50/80
+    ...page 60/80
+    ...page 70/80
+    ...page 80/80
+  -> data/ocr/code/012023-Municipal-Code-Beginning-Title-6.txt (161,137 chars)
+OCR 012023-Muncipal-Code-Title-7-Title-10.pdf
+  012023-Muncipal-Code-Title-7-Title-10.pdf: 70 pages @ 300 DPI
+    ...page 10/70
+    ...page 20/70
+    ...page 30/70
+    ...page 40/70
+    ...page 50/70
+    ...page 60/70
+    ...page 70/70
+  -> data/ocr/code/012023-Muncipal-Code-Title-7-Title-10.txt (127,489 chars)
+OCR 012023-Municipal-Code-Title-11-End.pdf
+  012023-Municipal-Code-Title-11-End.pdf: 72 pages @ 300 DPI
+    ...page 10/72
+    ...page 20/72
+    ...page 30/72
+    ...page 40/72
+    ...page 50/72
+    ...page 60/72
+    ...page 70/72
+  -> data/ocr/code/012023-Municipal-Code-Title-11-End.txt (140,943 chars)

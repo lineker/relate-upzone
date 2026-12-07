@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upzone — Parcel Buildability Agent</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --accent: #6366f1;
+    --accent2: #22d3ee;
+    --warn: #f59e0b;
+    --ok: #22c55e;
+    --bad: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --code-bg: #0d1117;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; min-height: 100vh; }
+
+  header {
+    padding: 1.5rem 2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 1rem;
+  }
+  header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; }
+  header .tag {
+    font-size: 0.7rem; background: var(--accent); color: #fff;
+    padding: 0.2rem 0.5rem; border-radius: 999px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  header p { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+
+  .layout { display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 61px); }
+
+  /* ---- sidebar ---- */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sidebar-section { padding: 1rem; border-bottom: 1px solid var(--border); }
+  .sidebar-section h3 { font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.75rem; }
+
+  .input-row { display: flex; gap: 0.5rem; }
+  input[type=text] {
+    flex: 1; background: var(--code-bg); border: 1px solid var(--border);
+    color: var(--text); padding: 0.5rem 0.75rem; border-radius: 6px;
+    font-size: 0.85rem; outline: none;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+  select {
+    width: 100%; background: var(--code-bg); border: 1px solid var(--border);
+    color: var(--text); padding: 0.5rem 0.75rem; border-radius: 6px;
+    font-size: 0.85rem; outline: none; margin-top: 0.5rem; cursor: pointer;
+  }
+  button {
+    background: var(--accent); color: #fff; border: none;
+    padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.85rem;
+    font-weight: 600; cursor: pointer; transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.secondary {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  }
+
+  .demo-list { overflow-y: auto; flex: 1; }
+  .demo-item {
+    padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+    cursor: pointer; transition: background 0.1s;
+    display: flex; flex-direction: column; gap: 0.25rem;
+  }
+  .demo-item:hover { background: var(--surface); }
+  .demo-item.active { background: rgba(99,102,241,0.12); border-left: 2px solid var(--accent); }
+  .demo-item .q { font-size: 0.85rem; font-weight: 500; }
+  .demo-item .hint { font-size: 0.72rem; color: var(--muted); }
+
+  /* ---- main ---- */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+
+  .cypher-bar {
+    padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+    background: var(--code-bg); display: flex; gap: 0.5rem; align-items: flex-start;
+  }
+  .cypher-bar textarea {
+    flex: 1; background: transparent; border: none; color: var(--accent2);
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.8rem;
+    resize: none; outline: none; line-height: 1.6; min-height: 54px; max-height: 180px;
+  }
+  .run-btn { margin-top: 2px; }
+
+  .results { flex: 1; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+
+  .verdict-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .verdict-header {
+    padding: 0.9rem 1.1rem; display: flex; align-items: center; gap: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .verdict-badge {
+    font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.65rem;
+    border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .badge-permitted { background: rgba(34,197,94,0.15); color: var(--ok); }
+  .badge-prohibited { background: rgba(239,68,68,0.15); color: var(--bad); }
+  .badge-indeterminate { background: rgba(245,158,11,0.15); color: var(--warn); }
+  .verdict-title { font-weight: 600; font-size: 0.95rem; }
+  .verdict-meta { color: var(--muted); font-size: 0.8rem; margin-left: auto; }
+
+  .verdict-body { padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .verdict-summary { font-size: 0.9rem; line-height: 1.6; }
+
+  .rules-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 0.25rem; }
+  .rules-table th {
+    text-align: left; color: var(--muted); font-weight: 500;
+    padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border);
+    text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.06em;
+  }
+  .rules-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid rgba(42,45,58,0.5); vertical-align: top; }
+  .rules-table tr:last-child td { border-bottom: none; }
+  .source-ref { color: var(--accent); font-family: monospace; font-size: 0.75rem; }
+  .quote-cell { color: var(--muted); font-style: italic; font-size: 0.75rem; max-width: 300px; }
+
+  .raw-card {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .raw-card-header {
+    padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .raw-card-header span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .raw-card pre {
+    padding: 0.9rem; font-size: 0.75rem; overflow-x: auto;
+    font-family: 'SF Mono', 'Fira Code', monospace; line-height: 1.6;
+    color: #94a3b8; white-space: pre-wrap; word-break: break-all;
+  }
+
+  .status-bar {
+    padding: 0.4rem 1rem; border-top: 1px solid var(--border);
+    font-size: 0.72rem; color: var(--muted); display: flex; gap: 1.5rem;
+  }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ok); margin-right: 0.4rem; vertical-align: middle; }
+  .status-dot.off { background: var(--bad); }
+
+  .disclaimer {
+    font-size: 0.72rem; color: var(--muted); border-top: 1px solid var(--border);
+    padding: 0.6rem 1.1rem; line-height: 1.5;
+  }
+
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff;
+    border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-banner {
+    background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 8px; padding: 0.75rem 1rem; font-size: 0.85rem; color: #fca5a5;
+  }
+
+  .neighbor-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem;
+  }
+  .sub-card {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.75rem;
+  }
+  .sub-card h4 { font-size: 0.75rem; font-weight: 600; margin-bottom: 0.5rem;
+    color: var(--accent2); text-transform: uppercase; letter-spacing: 0.05em; }
+  .sub-card .rule-row { font-size: 0.78rem; display: flex; justify-content: space-between;
+    padding: 0.2rem 0; border-bottom: 1px solid rgba(42,45,58,0.5); }
+  .sub-card .rule-row:last-child { border-bottom: none; }
+  .rule-val { font-weight: 600; color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Upzone</h1>
+  <span class="tag">Relate Graph</span>
+  <p>Horseshoe Bend, AR · Pine Ridge &amp; State subdivisions</p>
+</header>
+
+<div class="layout">
+  <!-- sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <h3>Parcel lookup</h3>
+      <div class="input-row">
+        <input type="text" id="apnInput" placeholder="APN or address…" value="800-07706-000">
+        <button onclick="lookupParcel()">Look up</button>
+      </div>
+      <select id="useSelect">
+        <option value="USE-sfd">Single-family dwelling</option>
+        <option value="USE-mobilehome">Mobile home</option>
+        <option value="USE-garage">Detached garage</option>
+        <option value="USE-duplex">Dwelling 2–4 units</option>
+        <option value="USE-commercial">Commercial use</option>
+      </select>
+      <button style="width:100%;margin-top:0.5rem" onclick="runBuildabilityCheck()">
+        Check buildability
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Demo questions</h3>
+    </div>
+    <div class="demo-list" id="demoList"></div>
+  </div>
+
+  <!-- main -->
+  <div class="main">
+    <div class="cypher-bar">
+      <textarea id="cypherInput" spellcheck="false" placeholder="// Cypher query…"></textarea>
+      <button class="run-btn" onclick="runCypher()">Run</button>
+    </div>
+    <div class="results" id="results">
+      <div style="color:var(--muted);font-size:0.85rem;padding:1rem">
+        Select a demo question or enter an APN to get started.
+      </div>
+    </div>
+    <div class="status-bar">
+      <span><span class="status-dot" id="statusDot"></span><span id="statusText">checking…</span></span>
+      <span id="elapsedText"></span>
+      <span style="margin-left:auto;color:var(--muted)">upzone.rl · relate v1.5.0</span>
+    </div>
+  </div>
+</div>
+
+<script>
+// Proxy endpoint served by scripts/serve_demo.py on the same origin —
+// avoids CORS by keeping the fetch on the same host/port as the page.
+const PROXY_URL = '/cypher';
+
+// ------------------------------------------------------------------ //
+// Demo questions
+// ------------------------------------------------------------------ //
+const DEMOS = [
+  {
+    q: 'Is RV living allowed on 800-07706-000?',
+    hint: 'GIS says parceltype=RV — does that mean recreational vehicle?',
+    cypher: `// Parcel info
+MATCH (p:Parcel {apn: '800-07706-000'})
+RETURN p.apn AS apn, p.address AS address,
+       p.parceltype AS parceltype, p.owner AS owner,
+       p.subdivision AS subdivision`,
+    followUp: [
+      `// BOA use rules — what's allowed / restricted?
+MATCH (p:Parcel {apn: '800-07706-000'})
+      -[:IN_SUBDIVISION]->(s:Subdivision)
+      -[:GOVERNED_BY]->(c:BOAClause)
+      -[rel:RESTRICTS|ALLOWS]->(u:Use)
+RETURN c.clause_no AS clause, type(rel) AS ruling,
+       u.name AS use, c.source_quote AS quote
+ORDER BY c.clause_no`,
+    ],
+    explain: `"RV" in the GIS is the Izard County code for <b>Residential Vacant</b> — an empty lot, not recreational vehicle permission. The Pine Ridge BOA (clause 1) restricts the lot to one single-family dwelling and explicitly prohibits mobile homes. An RV used as a dwelling falls under the mobile-home prohibition. The city has a mobile-home permit, but a city permit cannot override a BOA covenant.`,
+  },
+  {
+    q: 'Why can my neighbor build bigger?',
+    hint: 'Tennessee Rd straddles the Pine Ridge / State boundary',
+    cypher: `// Boundary parcels on Tennessee Rd
+MATCH (a:Parcel)-[:ADJACENT_TO]->(b:Parcel)
+WHERE a.subdivision = 'PINE RIDGE' AND b.subdivision = 'STATE'
+  AND (toLower(a.address) CONTAINS 'tennessee'
+    OR toLower(b.address) CONTAINS 'tennessee')
+RETURN a.apn AS pine_ridge_apn, a.address AS pine_ridge_addr,
+       b.apn AS state_apn,       b.address AS state_addr
+LIMIT 6`,
+    followUp: [
+      `// Min floor area comparison across both subdivisions
+MATCH (s:Subdivision)-[:GOVERNED_BY]->(c:BOAClause)
+      -[:REQUIRES]->(d:DimensionalRule)
+WHERE d.kind = 'min_floor_area'
+RETURN s.name AS subdivision,
+       max(d.value) AS max_min_sqft,
+       min(d.value) AS std_min_sqft
+ORDER BY max_min_sqft DESC`,
+    ],
+    explain: `Parcels on opposite sides of Tennessee Rd are in <b>different subdivisions</b> with different Bills of Assurance. Pine Ridge requires a minimum of <b>1,050 sqft</b>; State requires <b>1,100 sqft</b> standard or <b>1,450 sqft</b> on premium lots (lots 1–40, 224–226, 236–237). The boundary is invisible on the ground but encoded in the graph.`,
+  },
+  {
+    q: 'Can I build a detached garage?',
+    hint: 'The BOA is silent — what does that mean?',
+    cypher: `// Does the Pine Ridge BOA mention garages?
+MATCH (p:Parcel {apn: '800-07706-000'})
+      -[:IN_SUBDIVISION]->(s:Subdivision)
+      -[:GOVERNED_BY]->(c:BOAClause)
+      -[rel:RESTRICTS|ALLOWS]->(u:Use {id: 'USE-garage'})
+RETURN s.name, type(rel), c.clause_no, c.text`,
+    explain: `<b>0 rows returned</b> — the Pine Ridge BOA does not explicitly address detached garages or accessory structures. The BOA restricts each homesite to one SFD per lot but is silent on outbuildings. Absence of a restriction is not the same as permission: the city Building Commission should be consulted. This is an example where the <i>missing relationship</i> is itself the meaningful answer.`,
+  },
+  {
+    q: 'What are my setback rules?',
+    hint: 'How far from property lines must I build?',
+    cypher: `// All setback dimensional rules for the test parcel
+MATCH (p:Parcel {apn: '800-07706-000'})
+      -[:IN_SUBDIVISION]->(s:Subdivision)
+      -[:GOVERNED_BY]->(c:BOAClause)
+      -[:REQUIRES]->(d:DimensionalRule)
+WHERE d.kind CONTAINS 'setback'
+RETURN d.kind AS setback, d.op AS op, d.value AS feet,
+       d.condition AS condition,
+       c.clause_no AS clause, c.source_quote AS quote
+ORDER BY d.kind`,
+    explain: `Four setback rules apply, all from the Pine Ridge BOA with verbatim source quotes for verification: front ≥ 45 ft, rear ≥ 30 ft, interior side ≥ 15 ft (or 10% of lot width, whichever is greater), and ≥ 30 ft from any side that borders a public street.`,
+  },
+  {
+    q: 'What permits does building a house require?',
+    hint: 'City code fee schedule + deposit + validity',
+    cypher: `// Use → PermitRequirement → CodeSection provenance chain
+MATCH (u:Use {id: 'USE-sfd'})
+      -[:NEEDS]->(pr:PermitRequirement)
+      -[:DEFINED_IN]->(cs:CodeSection)
+RETURN u.name AS use, pr.name AS permit,
+       pr.fee AS fee, pr.deposit AS deposit,
+       pr.validity AS validity,
+       cs.section AS code_section, pr.source_ref AS source`,
+    explain: `A single-family dwelling requires a <b>Building permit</b> from the city Building Commission. Fee is tiered by estimated construction value: $12 for under $1,000 up to $220 + $15 per $10,000 over $99,999. A $25 refundable deposit is required (plus $200 if roofing material is removed). The permit is valid for 1 year, renewable for 6 months with Commission approval. Source: Title 11 §11.04.02.`,
+  },
+  {
+    q: 'Who owns the adjacent lots?',
+    hint: 'Neighbor ownership from Arkansas GIS public record',
+    cypher: `// Adjacent parcel owners
+MATCH (p:Parcel {apn: '800-07706-000'})-[:ADJACENT_TO]->(n:Parcel)
+RETURN n.apn, n.address, n.owner, n.subdivision
+UNION
+MATCH (n:Parcel)-[:ADJACENT_TO]->(p:Parcel {apn: '800-07706-000'})
+RETURN n.apn, n.address, n.owner, n.subdivision`,
+    explain: `Owner data comes directly from the Arkansas GIS public parcel record — no scraping, no paid service. Two adjacent lots are owned by OPEN AIR PROPERTIES LLC, which also owns the lot immediately to the south. Useful context for understanding land consolidation potential or contacting neighbors about shared access.`,
+  },
+  {
+    q: 'How much does demolition cost?',
+    hint: 'Demolition permit deposit from city code',
+    cypher: `// Demolition permit — fees and deposit
+MATCH (pr:PermitRequirement)
+WHERE pr.name CONTAINS 'emolition'
+OPTIONAL MATCH (pr)-[:DEFINED_IN]->(cs:CodeSection)
+RETURN pr.name, pr.trigger, pr.fee,
+       pr.deposit, pr.source_ref,
+       cs.section AS code_section`,
+    explain: `Demolition of any building or structure requires a permit. There is no demolition fee — but a <b>$100 refundable deposit</b> is required, returned on completion of the final inspection. Source: Title 11 §11.04.02 p.3.`,
+  },
+];
+
+// ------------------------------------------------------------------ //
+// MCP call
+// ------------------------------------------------------------------ //
+async function mcp(cypher, params = {}) {
+  const res = await fetch(PROXY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ statement: cypher, parameters: params }),
+  });
+  const data = await res.json();
+  if (!res.ok || data.error) throw new Error(data.error ?? `HTTP ${res.status}`);
+  return data;
+}
+
+// ------------------------------------------------------------------ //
+// Render helpers
+// ------------------------------------------------------------------ //
+function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+}
+
+function renderTable(data) {
+  if (!data.rows?.length) {
+    return el('div', 'error-banner', '0 rows returned — no matching data in the graph.');
+  }
+  const wrap = el('div', 'raw-card');
+  const hdr  = el('div', 'raw-card-header');
+  hdr.innerHTML = `<span>${data.rows.length} row${data.rows.length !== 1 ? 's' : ''}</span>
+    <span style="color:var(--accent2)">${data.elapsed_ms?.toFixed(1)}ms</span>`;
+  wrap.appendChild(hdr);
+
+  const tbl = el('table', 'rules-table');
+  const thead = el('tr');
+  data.columns.forEach(c => {
+    const th = el('th'); th.textContent = c; thead.appendChild(th);
+  });
+  tbl.appendChild(el('thead')).appendChild(thead);
+  const tbody = tbl.createTBody();
+  data.rows.forEach(row => {
+    const tr = el('tr');
+    data.columns.forEach(c => {
+      const td = el('td');
+      const val = row[c];
+      if (val === null || val === undefined) {
+        td.innerHTML = '<span style="color:var(--muted)">—</span>';
+      } else if (c === 'quote' || c === 'source_quote') {
+        td.className = 'quote-cell';
+        td.textContent = String(val).substring(0, 120) + (String(val).length > 120 ? '…' : '');
+      } else if (c === 'source' || c === 'source_ref' || c === 'code_section') {
+        td.className = 'source-ref'; td.textContent = val;
+      } else if (c === 'ruling') {
+        const color = val === 'ALLOWS' ? 'var(--ok)' : val === 'RESTRICTS' ? 'var(--bad)' : 'var(--warn)';
+        td.innerHTML = `<span style="color:${color};font-weight:600">${val}</span>`;
+      } else {
+        td.textContent = val;
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  const pre = el('div'); pre.style.overflowX = 'auto';
+  pre.appendChild(tbl);
+  wrap.appendChild(pre);
+  return wrap;
+}
+
+function renderExplain(html) {
+  const card = el('div', 'raw-card');
+  card.style.borderColor = 'rgba(99,102,241,0.3)';
+  const hdr = el('div', 'raw-card-header');
+  hdr.innerHTML = '<span style="color:var(--accent)">Graph reasoning</span>';
+  card.appendChild(hdr);
+  const body = el('div');
+  body.style.cssText = 'padding:0.9rem;font-size:0.85rem;line-height:1.7;color:var(--text)';
+  body.innerHTML = html;
+  card.appendChild(body);
+  return card;
+}
+
+function setResults(nodes) {
+  const r = document.getElementById('results');
+  r.innerHTML = '';
+  nodes.forEach(n => r.appendChild(n));
+}
+
+function setCypher(text) {
+  document.getElementById('cypherInput').value = text;
+}
+
+// ------------------------------------------------------------------ //
+// Run cypher from textarea
+// ------------------------------------------------------------------ //
+async function runCypher() {
+  const q = document.getElementById('cypherInput').value.trim();
+  if (!q) return;
+  setResults([el('div', '', '<span class="spinner"></span> Running…')]);
+  const t0 = performance.now();
+  try {
+    const data = await mcp(q);
+    const elapsed = (performance.now() - t0).toFixed(0);
+    document.getElementById('elapsedText').textContent = `${elapsed}ms`;
+    setResults([renderTable(data)]);
+  } catch(e) {
+    setResults([el('div', 'error-banner', `Error: ${e.message}`)]);
+  }
+}
+
+// ------------------------------------------------------------------ //
+// Parcel lookup
+// ------------------------------------------------------------------ //
+async function lookupParcel() {
+  const raw = document.getElementById('apnInput').value.trim();
+  if (!raw) return;
+  setResults([el('div', '', '<span class="spinner"></span> Looking up parcel…')]);
+
+  // try APN first, then address token search
+  let cypher, params;
+  const looksLikeApn = /^[\d\-]+$/.test(raw);
+  if (looksLikeApn) {
+    cypher = `MATCH (p:Parcel {apn: $apn})
+RETURN p.apn AS apn, p.address AS address, p.subdivision AS subdivision,
+       p.parceltype AS parceltype, p.owner AS owner,
+       p.landvalue AS land_value, p.totalvalue AS total_value`;
+    params = { apn: raw };
+  } else {
+    const tokens = raw.split(/\s+/);
+    const conds = tokens.map((_,i) => `toLower(p.address) CONTAINS toLower($t${i})`).join(' AND ');
+    const p = {}; tokens.forEach((t,i) => p[`t${i}`] = t);
+    cypher = `MATCH (p:Parcel) WHERE ${conds}
+RETURN p.apn AS apn, p.address AS address, p.subdivision AS subdivision,
+       p.parceltype AS parceltype, p.owner AS owner,
+       p.landvalue AS land_value, p.totalvalue AS total_value
+LIMIT 10`;
+    params = p;
+  }
+  setCypher(cypher);
+  try {
+    const data = await mcp(cypher, params);
+    setResults([renderTable(data)]);
+  } catch(e) {
+    setResults([el('div', 'error-banner', `Error: ${e.message}`)]);
+  }
+}
+
+// ------------------------------------------------------------------ //
+// Buildability check
+// ------------------------------------------------------------------ //
+async function runBuildabilityCheck() {
+  const apn    = document.getElementById('apnInput').value.trim();
+  const useId  = document.getElementById('useSelect').value;
+  if (!apn) return;
+
+  const cypher = `MATCH (p:Parcel {apn: $apn})
+      -[:IN_SUBDIVISION]->(s:Subdivision)
+      -[:GOVERNED_BY]->(c:BOAClause)
+      -[rel:RESTRICTS|ALLOWS]->(u:Use {id: $useId})
+RETURN s.name AS subdivision, c.clause_no AS clause,
+       type(rel) AS ruling, u.name AS use, c.source_quote AS quote`;
+  setCypher(cypher);
+  setResults([el('div','','<span class="spinner"></span> Checking buildability…')]);
+
+  try {
+    const data = await mcp(cypher, { apn, useId });
+    const nodes = [];
+
+    if (!data.rows.length) {
+      nodes.push(el('div','raw-card',`<div class="raw-card-header"><span>Result</span></div>
+        <div style="padding:0.9rem;font-size:0.85rem;color:var(--warn)">
+        The BOA does not explicitly address this use — city building code governs.
+        A building permit is required for most construction.</div>`));
+    } else {
+      const rulings = data.rows.map(r => r.ruling);
+      const hasProhibit = rulings.includes('RESTRICTS');
+      const hasAllow    = rulings.includes('ALLOWS');
+      const badge  = hasProhibit ? 'badge-prohibited' : hasAllow ? 'badge-permitted' : 'badge-indeterminate';
+      const label  = hasProhibit ? 'PROHIBITED' : hasAllow ? 'PERMITTED' : 'INDETERMINATE';
+
+      const card = el('div','verdict-card');
+      card.innerHTML = `
+        <div class="verdict-header">
+          <span class="verdict-badge ${badge}">${label}</span>
+          <span class="verdict-title">${data.rows[0]?.use ?? useId} · ${data.rows[0]?.subdivision ?? ''}</span>
+          <span class="verdict-meta">${data.rows.length} rule(s)</span>
+        </div>`;
+      nodes.push(card);
+      nodes.push(renderTable(data));
+    }
+
+    // Also fetch permit info
+    const permitData = await mcp(
+      `MATCH (u:Use {id: $uid})-[:NEEDS]->(p:PermitRequirement) RETURN p.name AS permit, p.fee AS fee, p.deposit AS deposit`,
+      { uid: useId }
+    );
+    if (permitData.rows.length) nodes.push(renderTable(permitData));
+
+    nodes.push(el('div','disclaimer',
+      'Informational only — not legal or permitting advice. Verify with the City of Horseshoe Bend.'));
+    setResults(nodes);
+  } catch(e) {
+    setResults([el('div','error-banner', `Error: ${e.message}`)]);
+  }
+}
+
+// ------------------------------------------------------------------ //
+// Demo runner
+// ------------------------------------------------------------------ //
+async function runDemo(idx) {
+  document.querySelectorAll('.demo-item').forEach((el,i) =>
+    el.classList.toggle('active', i === idx));
+
+  const demo = DEMOS[idx];
+  setCypher(demo.cypher);
+  setResults([el('div','','<span class="spinner"></span> Running…')]);
+
+  try {
+    const nodes = [];
+    const main = await mcp(demo.cypher);
+    nodes.push(renderTable(main));
+
+    for (const fq of (demo.followUp || [])) {
+      const fdata = await mcp(fq);
+      setCypher(fq);
+      nodes.push(renderTable(fdata));
+    }
+
+    if (demo.explain) nodes.push(renderExplain(demo.explain));
+    nodes.push(el('div','disclaimer',
+      'Informational only — not legal or permitting advice. Verify with the City of Horseshoe Bend.'));
+    setResults(nodes);
+  } catch(e) {
+    setResults([el('div','error-banner', `Error: ${e.message}`)]);
+  }
+}
+
+// ------------------------------------------------------------------ //
+// Init
+// ------------------------------------------------------------------ //
+function buildDemoList() {
+  const list = document.getElementById('demoList');
+  DEMOS.forEach((d, i) => {
+    const item = el('div','demo-item');
+    item.innerHTML = `<span class="q">${d.q}</span><span class="hint">${d.hint}</span>`;
+    item.onclick = () => runDemo(i);
+    list.appendChild(item);
+  });
+}
+
+async function checkConnection() {
+  const dot  = document.getElementById('statusDot');
+  const txt  = document.getElementById('statusText');
+  try {
+    await mcp('RETURN 1 AS ok');
+    dot.classList.remove('off');
+    txt.textContent = 'Connected to upzone.rl';
+  } catch(e) {
+    dot.classList.add('off');
+    txt.textContent = 'Proxy offline — run: python scripts/serve_demo.py';
+  }
+}
+
+buildDemoList();
+checkConnection();
+
+// Enter key in APN input
+document.getElementById('apnInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') lookupParcel();
+});
+
+// Ctrl/Cmd+Enter in cypher textarea
+document.getElementById('cypherInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runCypher();
+});
+</script>
+</body>
+</html>

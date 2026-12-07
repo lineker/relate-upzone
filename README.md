@@ -1,0 +1,398 @@
+# Upzone — Parcel Buildability Agent for Horseshoe Bend, AR
+
+> **"What can I actually build here?"**
+>
+> Point Upzone at a parcel by APN or address and it traverses the parcel's
+> subdivision Bill of Assurance, the city building code, and adjacent-parcel
+> covenants as a connected graph — returning a verdict with the exact
+> rule-path (BOA clause + source quote) behind every constraint.
+
+Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com/) · December 2026.
+
+---
+
+## Why this is a graph problem
+
+Buildability is a multi-hop, conditional question. A parcel sits in a
+subdivision, which is governed by a Bill of Assurance, which layers its private
+covenants on top of the municipal building code. The answer is a *traversal*,
+not a lookup:
+
+```
+(:Parcel)-[:IN_SUBDIVISION]->(:Subdivision)
+         -[:GOVERNED_BY]->(:BOAClause)
+         -[:REQUIRES]->(:DimensionalRule)-[:DEFINED_IN]->(:BOAClause)
+         -[:RESTRICTS | :ALLOWS]->(:Use)
+(:Parcel)-[:ADJACENT_TO]->(:Parcel)
+```
+
+The killer demo is the **adjacent-parcel rule diff**: Pine Ridge and State
+subdivisions share a street boundary (Tennessee Rd / Minneapolis Ln). Both
+subdivisions allow single-family dwellings — but State requires **1,100–1,450
+sq ft** minimum floor area and a **50 ft rear setback** on premium lots, while
+Pine Ridge requires only 1,050 sq ft and 30 ft. That difference is invisible
+in a flat database; it's one graph query here.
+
+---
+
+## Graph schema
+
+| Node | Key properties |
+|------|---------------|
+| `Parcel` | `apn`, `address`, `subdivision`, `owner`, `lon`, `lat`, `point` (WGS-84) |
+| `Subdivision` | `name`, `boa_url`, `boa_file` |
+| `BOAClause` | `subdivision`, `clause_no`, `text`, `source_quote`, `embedding` |
+| `DimensionalRule` | `id`, `kind`, `op`, `value`, `unit`, `applies_to`, `condition` |
+| `Use` | `id`, `name`, `category` |
+| `PermitRequirement` | `id`, `name`, `fee`, `deposit`, `trigger` |
+| `CodeSection` | `id`, `section`, `title`, `text`, `embedding` |
+
+| Relationship | Meaning |
+|-------------|---------|
+| `ADJACENT_TO` | Geospatially derived (bbox proximity, ~10 m buffer) |
+| `IN_SUBDIVISION` | Parcel → Subdivision (normalized name join) |
+| `GOVERNED_BY` | Subdivision → BOAClause |
+| `REQUIRES` | BOAClause → DimensionalRule |
+| `RESTRICTS / ALLOWS` | BOAClause → Use |
+| `DEFINED_IN` | DimensionalRule / PermitRequirement → source clause |
+| `NEEDS` | Use → PermitRequirement |
+
+**Relate capabilities used:**
+- `MERGE` / parameterized Cypher for idempotent ingest
+- `CREATE POINT INDEX` on `Parcel.point` for geospatial queries
+- `CREATE VECTOR INDEX` on `BOAClause.embedding` and `CodeSection.embedding` (ready for semantic rule search)
+- Variable-depth and multi-hop traversal for the buildability and neighbor-diff queries
+- Single-file `.rl` store shipped in the repo — judges open it with zero setup
+
+---
+
+## Data sources
+
+All raw inputs are **snapshotted in the repo** (`data/raw/`). The build runs
+fully offline from those snapshots — no live API calls at judge runtime.
+
+| Source | What | License / access |
+|--------|------|-----------------|
+| [Arkansas GIS Office](https://gis.arkansas.gov/) | 669 real parcel polygons (WGS-84), addresses, owner names, subdivision names | Public, free, no auth |
+| [City of Horseshoe Bend BOA & Plat Maps](https://cityofhorseshoebendar.gov/boaandplatmaps/) | Bill of Assurance PDFs (native text layer, no OCR needed) | Public city website |
+| City of Horseshoe Bend Municipal Code (PDFs in `sources/`) | Title 11 — Buildings & Construction (permits, fees, inspections) | Public |
+
+---
+
+## Quickstart
+
+### Prerequisites
+
+| Tool | macOS | Ubuntu/Debian |
+|------|-------|--------------|
+| Python 3.11+ | `brew install python` | `apt install python3 python3-venv` |
+| poppler (PDF tools) | `brew install poppler` | `apt install poppler-utils` |
+| tesseract (OCR fallback) | `brew install tesseract` | `apt install tesseract-ocr` |
+
+Poppler and tesseract are only needed if you rebuild from raw data (step 3).
+They are **not** required to run the agent against the committed `upzone.rl`.
+
+### 1 — Clone and create the virtual environment
+
+```bash
+git clone <repo-url>
+cd relate-hackathon
+
+# Create and activate the venv
+python3 -m venv .venv
+source .venv/bin/activate        # macOS / Linux
+# .venv\Scripts\activate.bat     # Windows
+
+# Install the only Python dependency
+pip install relate-db==1.5.0
+
+# Make the CLI wrapper executable (macOS / Linux)
+chmod +x upzone.sh
+```
+
+> **Note — always use `./upzone.sh` (or `.venv/bin/python -m upzone`).**
+> The bare `python` on your PATH does not have `relate-db` installed.
+> `upzone.sh` automatically uses `.venv/bin/python` so you don't need to
+> activate the venv each time.
+
+### 2 — The graph is already built
+
+`upzone.rl` is committed to the repo. Skip straight to **step 4** — the agent
+works immediately after `pip install relate-db`. Steps 3a–3d rebuild the graph
+from scratch if you want to verify the full pipeline.
+
+### 3 — (Optional) Rebuild from raw data
+
+```bash
+# 3a  OCR the municipal code PDFs (requires poppler + tesseract)
+.venv/bin/python scripts/ocr_code.py
+
+# 3b  Download + extract BOA PDFs (requires network)
+.venv/bin/python scripts/download_boas.py --slice      # Pine Ridge + State only
+.venv/bin/python scripts/extract_boa_text.py
+
+# 3c  Pull + build parcel data (requires network)
+.venv/bin/python scripts/pull_parcels.py --subdivision "PINE RIDGE" STATE
+.venv/bin/python scripts/build_parcels.py
+
+# 3d  Build the graph store
+.venv/bin/python scripts/build_graph.py --reset
+```
+
+### 4 — Ask buildability questions
+
+```bash
+# Is a single-family dwelling allowed on 1502 Miller Ln?
+./upzone.sh ask 800-07706-000
+
+# Is a mobile home allowed there?
+./upzone.sh ask 800-07706-000 --use USE-mobilehome
+
+# What rules apply if I search by street address?
+./upzone.sh ask "1110 Tennesee"
+
+# Show adjacent parcels + cross-subdivision rule differences
+./upzone.sh neighbors 800-07639-000
+
+# Basic parcel info
+./upzone.sh parcel 800-07706-000
+
+# JSON output (pipe-friendly)
+./upzone.sh ask 800-07706-000 --json
+./upzone.sh neighbors 800-07639-000 --json
+```
+
+---
+
+## Demo queries
+
+### Buildability verdict
+
+```
+$ ./upzone.sh ask 800-07706-000
+====================================================================
+UPZONE VERDICT
+  Parcel:       800-07706-000
+  Address:      1502 MILLER LN
+  Subdivision:  PINE RIDGE
+  Use asked:    USE-sfd
+====================================================================
+
+PERMITTED: a single-family dwelling is allowed in PINE RIDGE,
+subject to 9 BOA requirement(s).
+
+APPLICABLE RULES (from BOA + city code):
+--------------------------------------------------
+  [PINE RIDGE BOA clause 1]
+    single-family dwelling is PERMITTED in PINE RIDGE
+    "Each homesite in Pine Ridge Addition ... is restricted to the …"
+
+  [PINE RIDGE BOA clause 5a]
+    min floor area: min 1050.0 sqft
+    "Each dwelling unit must have at least 1050 square feet of floor space …"
+  ...
+```
+
+### "Why can my neighbor build bigger than me?"
+
+```
+$ ./upzone.sh neighbors 800-07639-000
+
+NEIGHBORS of 800-07639-000 (1110 TENNESEE RD)
+Subdivision: PINE RIDGE
+10 adjacent parcel(s):
+
+  * 800-12125-000  1111 S TENNESSEE RD  STATE    ← different subdivision!
+  ...
+
+CROSS-SUBDIVISION RULE DIFFERENCES:
+  STATE:
+    min floor area   min 1100.0 sqft  (standard lots)
+    min floor area   min 1450.0 sqft  (Lots 1-40, 224-226, 236, 237)
+    rear setback     min 50.0 ft  (specifically described lots)
+
+  PINE RIDGE (your parcel):
+    min floor area   min 1050.0 sqft
+    rear setback     min 30.0 ft
+```
+
+### Mobile home prohibition
+
+```
+$ ./upzone.sh ask 800-07706-000 --use USE-mobilehome
+
+PROHIBITED: a mobile home is not permitted in PINE RIDGE
+per the Bill of Assurance.
+
+  [PINE RIDGE BOA clause 1]
+    mobile home is PROHIBITED in PINE RIDGE
+    "Each homesite in Pine Ridge Addition ... is restricted to the
+     construction of one single family dwelling unit per lot."
+```
+
+---
+
+## Available use IDs
+
+| ID | Description |
+|----|-------------|
+| `USE-sfd` | Single-family dwelling *(default)* |
+| `USE-mobilehome` | Mobile home |
+| `USE-garage` | Detached garage / accessory structure |
+| `USE-duplex` | Dwelling, 2–4 units |
+| `USE-commercial` | Commercial / business use |
+
+---
+
+## Relate MCP server
+
+```bash
+# Install the Relate CLI first (one-time, adds ~/.local/bin/relate)
+curl -sSfL https://relatedb.ai/install.sh | bash
+
+# Start the MCP server pointing at the committed graph store
+relate serve --database ./upzone.rl --mcp 7475
+```
+
+Then add to your MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "upzone": {
+      "command": "relate",
+      "args": ["serve", "--database", "./upzone.rl", "--mcp", "7475"]
+    }
+  }
+}
+```
+
+Claude Code can then query the graph directly with Cypher.
+
+### Sample questions you can ask an AI agent
+
+Once the MCP server is connected, an AI agent (Claude Code, Cursor, etc.) can
+answer free-form questions by writing Cypher against the live graph. Try these:
+
+---
+
+**"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"**
+
+The agent discovers that `parceltype: RV` is the Izard County assessor code for
+*Residential Vacant* (empty lot), not recreational vehicle permission. It then
+traverses to the Pine Ridge BOA, which explicitly restricts the lot to one
+single-family dwelling and prohibits mobile homes. Verdict: **PROHIBITED** — a
+city mobile-home permit exists but cannot override a BOA covenant.
+
+---
+
+**"Why can my neighbor across Tennessee Rd build a bigger house than me?"**
+
+Parcels on opposite sides of Tennessee Rd are in different subdivisions.
+The agent finds the boundary pairs via `ADJACENT_TO` edges and compares
+`DimensionalRule` nodes: State subdivision requires 1,100–1,450 sqft minimum
+floor area; Pine Ridge requires only 1,050 sqft. The invisible boundary is
+one graph query.
+
+---
+
+**"What are my setback rules and where do they come from?"**
+
+Returns all four setbacks (front ≥ 45 ft, rear ≥ 30 ft, interior side ≥ 15 ft,
+street-facing side ≥ 30 ft) with the verbatim BOA source quote behind each one,
+so you can verify against the original PDF.
+
+---
+
+**"Can I build a detached garage on this lot?"**
+
+Returns 0 rows — the Pine Ridge BOA does not explicitly address detached garages.
+The agent explains that the *absence of a relationship* is itself meaningful: no
+restriction in the BOA, but city building code and commission approval still apply.
+
+---
+
+**"How much does it cost to demolish a building?"**
+
+Traverses `PermitRequirement -[:DEFINED_IN]-> CodeSection` and returns: no fee,
+$100 refundable deposit (returned on final inspection), source: Title 11 §11.04.02 p.3.
+
+---
+
+**"Who owns the lots next to mine?"**
+
+Returns all adjacent parcel owners from the Arkansas GIS public record via
+materialized `ADJACENT_TO` edges — no scraping, no paid service.
+
+---
+
+**"What permits does building a house require, and what do they cost?"**
+
+Traverses `Use -[:NEEDS]-> PermitRequirement -[:DEFINED_IN]-> CodeSection` and
+returns the full fee schedule (tiered by estimated construction value: $12 for
+under $1k to $220 + $15 per $10k over $99,999), deposit, and 1-year validity
+period.
+
+---
+
+## Project layout
+
+```
+upzone.rl                     ← the built graph store (ship this)
+upzone/
+  __init__.py
+  __main__.py                 ← CLI entry point
+  graph.py                    ← all Cypher traversals
+  verdict.py                  ← verdict builder + renderers
+scripts/
+  build_graph.py              ← Phase E: builds upzone.rl
+  build_parcels.py            ← compute adjacency + centroids
+  pull_parcels.py             ← fetch parcel geodata from Arkansas GIS
+  download_boas.py            ← download BOA PDFs
+  extract_boa_text.py         ← extract text from BOA PDFs
+  ocr_code.py                 ← OCR scanned municipal code PDFs
+sources/                      ← original scanned municipal code PDFs
+data/
+  raw/
+    parcels/                  ← snapshotted GIS parcel features (JSON)
+    boa_pdfs/                 ← downloaded BOA PDFs
+  ocr/
+    code/                     ← OCR'd municipal code text
+    boa/                      ← extracted BOA text
+  extracted/
+    parcels.json              ← 669 clean parcel records + adjacency edges
+    code_rules.json           ← permit requirements, uses, code sections
+    boa_rules.json            ← BOA clauses + dimensional rules
+```
+
+---
+
+## AI tools used
+
+The **verdict traversal is deterministic** — it runs real Relate queries and
+produces a verdict with no LLM involvement. This project is not "only prompts."
+
+| Component | Tool | Purpose |
+|-----------|------|---------|
+| `scripts/build_graph.py` | None | Pure Relate + Python |
+| `upzone/graph.py` | None | Pure Cypher traversals |
+| `upzone/verdict.py` | None | Pure Python verdict logic |
+| Structured rule extraction (`data/extracted/`) | Claude (Anthropic) | Assisted converting OCR'd legal prose to typed JSON; every extracted rule carries a `source_quote` for human verification |
+| Development assistance | Claude Code (Anthropic) | Coding assistant |
+
+No LLM API key is required to run the agent or explore the graph.
+
+---
+
+## Disclaimer
+
+*Informational only, generated from public records (Horseshoe Bend municipal
+code + subdivision Bills of Assurance). Not legal or permitting advice —
+verify all requirements with the City of Horseshoe Bend before any
+construction.*
+
+---
+
+## License
+
+MIT

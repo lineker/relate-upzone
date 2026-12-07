@@ -1,0 +1,95 @@
+{
+  "_meta": {
+    "description": "City-wide building code rules and permit requirements, extracted from the Horseshoe Bend municipal code. Every item carries source_ref (OCR file + page) and source_quote for verification against the PDFs.",
+    "source_file": "data/ocr/code/012023-Municipal-Code-Title-11-End.txt",
+    "title": "Title 11 - Buildings and Construction, Chapter 11.04 Building Code"
+  },
+  "code_sections": [
+    {
+      "id": "CS-11.04.01",
+      "title": "Title 11",
+      "section": "11.04.01",
+      "ordinance": null,
+      "text": "Adoption of Building Code. The city adopts the Uniform Building Code (with exceptions in 11.04.02).",
+      "source_ref": "Title-11 p.1-2",
+      "source_quote": "11.04.01 Adoption of Building Code"
+    },
+    {
+      "id": "CS-11.04.02",
+      "title": "Title 11",
+      "section": "11.04.02",
+      "ordinance": "Ord. No. 2015-2, Sec. 1.",
+      "text": "Exceptions to Building Code. The Building Commission replaces the Building Official for plan submission, approval and permit issuance, except construction valued under $1,000 where the Building Official may issue permits. Building permit fees are tiered by estimated value.",
+      "source_ref": "Title-11 p.2",
+      "source_quote": "In Sections 301, 302 and 303, the “Building Commission\" shall replace the \"Building Official\" ... except for construction valued at under One Thousand Dollars ($1,000.00)"
+    },
+    {
+      "id": "CS-dwelling-permit",
+      "title": "Title 11",
+      "section": "11.04 (permit committee)",
+      "ordinance": null,
+      "text": "Applications to the City Building Permit Committee are required for a permit to construct a dwelling of one (1) to four (4) units.",
+      "source_ref": "Title-11 p.4",
+      "source_quote": "Applications to the City Building Permit Committee for the issuance of a permit for the construction of a dwelling from one (1) to four (4) units"
+    }
+  ],
+  "permit_requirements": [
+    {
+      "id": "PR-building",
+      "name": "Building permit",
+      "trigger": "new construction, alteration",
+      "fee": "tiered by estimated value: $12 (<$1k) to $220 (+$15/$10k over $99,999)",
+      "deposit": "$25 refundable (final inspection); +$200 refundable if roofing material removed",
+      "validity": "1 year, renewable 6 months with Commission approval",
+      "defined_in": "CS-11.04.02",
+      "source_ref": "Title-11 p.2-3",
+      "source_quote": "The following fee shall apply to the issuance of building permits: ... $.00 to 999.00 $12.00 ... +$15 per 10,000 over 99,999.00"
+    },
+    {
+      "id": "PR-mobilehome",
+      "name": "Mobile home installation permit",
+      "trigger": "installing a mobile home",
+      "fee": "$75.00 install / $10.00 removal (not computed on footage)",
+      "deposit": null,
+      "validity": null,
+      "defined_in": "CS-11.04.02",
+      "source_ref": "Title-11 p.2",
+      "source_quote": "The charge for installing a mobile home shall be Seventy-Five Dollars ($75.00) and for removing it will be Ten Dollars ($10.00)."
+    },
+    {
+      "id": "PR-demolition",
+      "name": "Demolition permit",
+      "trigger": "demolition of any building or structure",
+      "fee": null,
+      "deposit": "$100.00 refundable upon final inspection",
+      "validity": null,
+      "defined_in": "CS-11.04.02",
+      "source_ref": "Title-11 p.3",
+      "source_quote": "The demolition of any building or structures will require a permit and a deposit of One Hundred Dollars ($100.00) to be refunded upon completion of the final inspection."
+    },
+    {
+      "id": "PR-move",
+      "name": "Building move permit",
+      "trigger": "moving a building or structure (except mobile homes)",
+      "fee": null,
+      "deposit": null,
+      "validity": null,
+      "defined_in": "CS-11.04.02",
+      "source_ref": "Title-11 p.3",
+      "source_quote": "With the exception of mobile homes, the moving of any building or structure of its current location will require a permit."
+    }
+  ],
+  "uses": [
+    {"id": "USE-sfd", "name": "single-family dwelling", "category": "residential"},
+    {"id": "USE-mobilehome", "name": "mobile home", "category": "residential"},
+    {"id": "USE-garage", "name": "detached garage / accessory structure", "category": "accessory"},
+    {"id": "USE-duplex", "name": "dwelling, 2-4 units", "category": "residential"},
+    {"id": "USE-commercial", "name": "commercial / business use", "category": "commercial"}
+  ],
+  "use_permits": [
+    {"use": "USE-sfd", "needs": "PR-building"},
+    {"use": "USE-duplex", "needs": "PR-building"},
+    {"use": "USE-mobilehome", "needs": "PR-mobilehome"},
+    {"use": "USE-garage", "needs": "PR-building"}
+  ]
+}

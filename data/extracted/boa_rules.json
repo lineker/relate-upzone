@@ -1,0 +1,137 @@
+{
+  "_meta": {
+    "description": "Subdivision Bill of Assurance covenants, extracted from the HSB BOA PDFs (text layer via pdftotext). Every clause carries source_ref + source_quote for verification. `subdivision` matches the normalized GIS subdivision value so parcels join to the right covenants.",
+    "sources": {
+      "PINE RIDGE": "data/ocr/boa/PINE_RIDGE.txt",
+      "STATE": "data/ocr/boa/STATE.txt"
+    }
+  },
+  "subdivisions": [
+    {
+      "name": "PINE RIDGE",
+      "boa_url": "https://cityofhorseshoebendar.gov/wp-content/uploads/2025/07/BOA-Pine-Ridge.pdf",
+      "boa_file": "data/raw/boa_pdfs/PINE_RIDGE.pdf",
+      "clauses": [
+        {
+          "clause_no": "1",
+          "text": "Each homesite is restricted to the construction of one single family dwelling unit per lot.",
+          "restricts": ["USE-mobilehome", "USE-commercial", "USE-duplex"],
+          "allows": ["USE-sfd"],
+          "requires": [],
+          "source_ref": "PINE_RIDGE p.2",
+          "source_quote": "Each homesite in Pine Ridge Addition ... is restricted to the construction of one single family dwelling unit per lot."
+        },
+        {
+          "clause_no": "2",
+          "text": "No residence or structure may be erected or altered until building plans, specifications and plat plans are approved in writing for conformity/harmony of external design, location and size.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-arch-approval"],
+          "source_ref": "PINE_RIDGE p.2",
+          "source_quote": "No residence or structure shall be erected, placed or altered on any lot until after the building plans, specifications and plat plans ... have been approved in writing"
+        },
+        {
+          "clause_no": "5a",
+          "text": "Each dwelling unit must have at least 1050 square feet of floor space including carport, with at least 850 square feet heated on the first floor level.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-minfloor", "DR-pr-minheated"],
+          "source_ref": "PINE_RIDGE p.2-3",
+          "source_quote": "Each dwelling unit must have at least 1050 square feet of floor space, including carport, with at least 850 square feet of this space heated and on the first floor level."
+        },
+        {
+          "clause_no": "5b",
+          "text": "No residence shall be located nearer to the front line than 45 feet nor nearer to the rear line than 30 feet.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-front", "DR-pr-rear"],
+          "source_ref": "PINE_RIDGE p.3",
+          "source_quote": "No residence shall be located on any lot nearer to the front line than 45 feet nor nearer to the rear line than 30 feet."
+        },
+        {
+          "clause_no": "6",
+          "text": "No residence or building shall be nearer the interior side line than 15 feet or 10% of average lot width (whichever is greater), and never nearer than 30 feet to a side line bordering a public street. Front fences max 3 feet high.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-side", "DR-pr-sidestreet", "DR-pr-fence"],
+          "source_ref": "PINE_RIDGE p.3",
+          "source_quote": "No residence or building shall be located nearer to the interior lot side line than a distance of 15 feet or ten percent (10%) of the average width of the lot, whichever is greater, and in no event ... nearer than 30 feet to the side line if the side line borders a public street"
+        }
+      ],
+      "dimensional_rules": [
+        {"id": "DR-pr-minfloor", "kind": "min_floor_area", "op": "min", "value": 1050, "unit": "sqft", "applies_to": "USE-sfd", "condition": null, "defined_in": "PINE RIDGE:5a"},
+        {"id": "DR-pr-minheated", "kind": "min_heated_area", "op": "min", "value": 850, "unit": "sqft", "applies_to": "USE-sfd", "condition": "first floor level", "defined_in": "PINE RIDGE:5a"},
+        {"id": "DR-pr-front", "kind": "front_setback", "op": "min", "value": 45, "unit": "ft", "applies_to": "USE-sfd", "condition": null, "defined_in": "PINE RIDGE:5b"},
+        {"id": "DR-pr-rear", "kind": "rear_setback", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": null, "defined_in": "PINE RIDGE:5b"},
+        {"id": "DR-pr-side", "kind": "side_setback", "op": "min", "value": 15, "unit": "ft", "applies_to": "USE-sfd", "condition": "or 10% of average lot width, whichever is greater", "defined_in": "PINE RIDGE:6"},
+        {"id": "DR-pr-sidestreet", "kind": "side_setback_street", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": "if side line borders a public street", "defined_in": "PINE RIDGE:6"},
+        {"id": "DR-pr-fence", "kind": "front_fence_height", "op": "max", "value": 3, "unit": "ft", "applies_to": "USE-sfd", "condition": "between street easement and front of dwelling", "defined_in": "PINE RIDGE:6"},
+        {"id": "DR-pr-arch-approval", "kind": "architectural_approval", "op": "eq", "value": 1, "unit": "bool", "applies_to": "USE-sfd", "condition": "written approval of plans required before building", "defined_in": "PINE RIDGE:2"}
+      ]
+    },
+    {
+      "name": "STATE",
+      "boa_url": "https://cityofhorseshoebendar.gov/wp-content/uploads/2025/07/BOA-State-Addition.pdf",
+      "boa_file": "data/raw/boa_pdfs/STATE.pdf",
+      "clauses": [
+        {
+          "clause_no": "1",
+          "text": "Each homesite is restricted to one single family dwelling unit per lot.",
+          "restricts": ["USE-mobilehome", "USE-commercial", "USE-duplex"],
+          "allows": ["USE-sfd"],
+          "requires": [],
+          "source_ref": "STATE p.2",
+          "source_quote": "to the construction of one single family dwelling unit per lot."
+        },
+        {
+          "clause_no": "5a",
+          "text": "Each dwelling unit must have at least 1100 square feet of floor space including carport, with at least 850 square feet heated on the first floor level.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-minfloor", "DR-st-minheated"],
+          "source_ref": "STATE p.3",
+          "source_quote": "Each dwelling unit must have at least 1100 square feet of floor space, including carport, with at least 850 square feet of this space heated and on the first floor level."
+        },
+        {
+          "clause_no": "5b",
+          "text": "Premium lots (1-40, 224-226, 236, 237) must have a minimum of 1450 square feet under roof with at least 1050 square feet heated on the first floor.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-minfloor-premium", "DR-st-minheated-premium"],
+          "source_ref": "STATE p.3",
+          "source_quote": "Each dwelling unit constructed on Lots 1 through 40 and Lots 237, 236, 224, 225 and 226 shall have a minimum of 1450 square feet of floor space under roof ... with at least 1050 square feet heated on the first floor"
+        },
+        {
+          "clause_no": "5c",
+          "text": "No residence nearer the front line than 45 feet nor the rear line than 30 feet; on specifically described lots, not nearer the rear lot line than 50 feet.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-front", "DR-st-rear", "DR-st-rear-premium"],
+          "source_ref": "STATE p.3",
+          "source_quote": "No residence shall be located on any lot nearer to the front line than 45 feet nor nearer to the rear line than 30 feet. No residence shall be located on any lot nearer to the rear lot line on lots specifically described than 50 feet."
+        },
+        {
+          "clause_no": "6",
+          "text": "Interior side line setback 15 feet or 10% of average lot width (greater), never nearer than 30 feet to a side line bordering a public street. Front fences max 3 feet.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-side", "DR-st-sidestreet", "DR-st-fence"],
+          "source_ref": "STATE p.3",
+          "source_quote": "No residence or building shall be located nearer to the interior lot side line than a distance of 15 feet or ten percent (10%) of the average width of the lot, whichever is greater, and in no event ... nearer than 30 feet to the side line if the side line borders a public street"
+        }
+      ],
+      "dimensional_rules": [
+        {"id": "DR-st-minfloor", "kind": "min_floor_area", "op": "min", "value": 1100, "unit": "sqft", "applies_to": "USE-sfd", "condition": "standard lots", "defined_in": "STATE:5a"},
+        {"id": "DR-st-minheated", "kind": "min_heated_area", "op": "min", "value": 850, "unit": "sqft", "applies_to": "USE-sfd", "condition": "first floor level", "defined_in": "STATE:5a"},
+        {"id": "DR-st-minfloor-premium", "kind": "min_floor_area", "op": "min", "value": 1450, "unit": "sqft", "applies_to": "USE-sfd", "condition": "Lots 1-40, 224-226, 236, 237", "defined_in": "STATE:5b"},
+        {"id": "DR-st-minheated-premium", "kind": "min_heated_area", "op": "min", "value": 1050, "unit": "sqft", "applies_to": "USE-sfd", "condition": "premium lots, first floor", "defined_in": "STATE:5b"},
+        {"id": "DR-st-front", "kind": "front_setback", "op": "min", "value": 45, "unit": "ft", "applies_to": "USE-sfd", "condition": null, "defined_in": "STATE:5c"},
+        {"id": "DR-st-rear", "kind": "rear_setback", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": "standard lots", "defined_in": "STATE:5c"},
+        {"id": "DR-st-rear-premium", "kind": "rear_setback", "op": "min", "value": 50, "unit": "ft", "applies_to": "USE-sfd", "condition": "specifically described lots", "defined_in": "STATE:5c"},
+        {"id": "DR-st-side", "kind": "side_setback", "op": "min", "value": 15, "unit": "ft", "applies_to": "USE-sfd", "condition": "or 10% of average lot width, whichever is greater", "defined_in": "STATE:6"},
+        {"id": "DR-st-sidestreet", "kind": "side_setback_street", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": "if side line borders a public street", "defined_in": "STATE:6"},
+        {"id": "DR-st-fence", "kind": "front_fence_height", "op": "max", "value": 3, "unit": "ft", "applies_to": "USE-sfd", "condition": "between street easement and front of dwelling", "defined_in": "STATE:6"}
+      ]
+    }
+  ]
+}

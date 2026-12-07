@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "upzone": {
+      "type": "http",
+      "url": "http://127.0.0.1:7475/mcp",
+      "headers": {
+        "Authorization": "Basic cmVsYXRlOjY5ODZiMTdmMWNkMDBhMGM4MjVmOGE1NWJkODEwMGQw"
+      }
+    }
+  }
+}
