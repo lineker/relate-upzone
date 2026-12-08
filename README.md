@@ -11,7 +11,13 @@ Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com/) · Decemb
 
 ---
 
-## Why this is a graph problem
+## Use case
+
+**Problem:** a homeowner or builder asks "what can I actually build on this lot?" The answer is scattered across the county parcel record, a subdivision's private Bill of Assurance (BOA), and the municipal code. Nobody reads all three.
+
+**Relationships that matter:** parcel → subdivision → BOA clause → rule → use, plus parcel ↔ parcel adjacency (so you can compare the rules on either side of a boundary).
+
+### Why this is a graph problem
 
 Buildability is a multi-hop, conditional question. A parcel sits in a
 subdivision, which is governed by a Bill of Assurance, which layers its private
@@ -57,12 +63,36 @@ in a flat database; it's one graph query here.
 | `DEFINED_IN` | DimensionalRule / PermitRequirement → source clause |
 | `NEEDS` | Use → PermitRequirement |
 
-**Relate capabilities used:**
+---
+
+## How it uses Relate
+
+- **Mode:** single file (`upzone.rl`)
+- **Why this mode:** the whole graph (parcels, BOA clauses, rules, code sections) is one ~1.3 MB file committed to the repo. Judges clone it and query it immediately: no server, no import step, no rebuild. The same file can also be served over MCP (`relate serve`) so an AI agent can write Cypher against it.
+- **What the graph models:** the parcel → subdivision → BOA clause → dimensional rule → use chain, `ADJACENT_TO` edges between parcels, and `Use → PermitRequirement → CodeSection` links to the municipal code. See [Graph schema](#graph-schema). Every rule node carries a `source_quote` back to the original text.
+
+**Relate features used:**
 - `MERGE` / parameterized Cypher for idempotent ingest
-- `CREATE POINT INDEX` on `Parcel.point` for geospatial queries
-- `CREATE VECTOR INDEX` on `BOAClause.embedding` and `CodeSection.embedding` (ready for semantic rule search)
+- `CREATE POINT INDEX` on `Parcel.point` (WGS-84 points, built from GIS centroids)
 - Variable-depth and multi-hop traversal for the buildability and neighbor-diff queries
-- Single-file `.rl` store shipped in the repo — judges open it with zero setup
+- MCP server (`relate serve --mcp`) for agent access
+- `CREATE VECTOR INDEX` on `BOAClause.embedding` / `CodeSection.embedding`: **indexes are created, but the stored embeddings are zero-vector placeholders.** No semantic search is implemented yet; the current queries are all graph traversals.
+
+## Where the data lives
+
+| Path | What |
+|------|------|
+| [`upzone.rl`](upzone.rl) | **The persistent Relate store** (single file, committed). Open it with `relate.connect("upzone.rl")` or `relate serve --database ./upzone.rl` |
+| `data/extracted/*.json` | Structured rules and parcels the graph is built from |
+| `data/raw/`, `data/ocr/`, `sources/` | Snapshotted GIS data, BOA PDFs and municipal code PDFs/OCR text |
+
+Rebuild the store from these with `scripts/build_graph.py --reset` (see [step 3](#3--optional-rebuild-from-raw-data)).
+
+## Demo
+
+- Demo video: **TODO: add Devpost/YouTube link**
+- Browser demo: `.venv/bin/python scripts/serve_demo.py` (default port 8742) serves `docs/index.html`
+- Recorded MCP queries and results: [`docs/mcp-demo-script.md`](docs/mcp-demo-script.md), [`docs/demo-rv-case.md`](docs/demo-rv-case.md)
 
 ---
 
@@ -79,7 +109,17 @@ fully offline from those snapshots — no live API calls at judge runtime.
 
 ---
 
-## Quickstart
+## Setup and run
+
+**Fastest path to a first result** (no rebuild needed):
+
+```bash
+git clone https://github.com/lineker/relate-upzone && cd relate-upzone
+python3 -m venv .venv && .venv/bin/pip install relate-db==1.5.0
+chmod +x upzone.sh && ./upzone.sh ask 800-07706-000
+```
+
+Details below.
 
 ### Prerequisites
 
@@ -95,8 +135,8 @@ They are **not** required to run the agent against the committed `upzone.rl`.
 ### 1 — Clone and create the virtual environment
 
 ```bash
-git clone https://github.com/lineker/upzone
-cd upzone
+git clone https://github.com/lineker/relate-upzone
+cd relate-upzone
 
 # Create and activate the venv
 python3 -m venv .venv
@@ -140,6 +180,8 @@ from scratch if you want to verify the full pipeline.
 ```
 
 ### 4 — Ask buildability questions
+
+> **Note:** a single-file `.rl` store is locked by one process at a time. If `relate serve` is running on `upzone.rl`, `./upzone.sh` fails with `storage locked`. Stop the server first, or use the MCP/Cypher route instead.
 
 ```bash
 # Is a single-family dwelling allowed on 1502 Miller Ln?
@@ -197,23 +239,30 @@ APPLICABLE RULES (from BOA + city code):
 
 ```
 $ ./upzone.sh neighbors 800-07639-000
-
-NEIGHBORS of 800-07639-000 (1110 TENNESEE RD)
+============================================================
+NEIGHBORS of 800-07639-000 (1110  TENNESEE RD)
 Subdivision: PINE RIDGE
+============================================================
 10 adjacent parcel(s):
 
-  * 800-12125-000  1111 S TENNESSEE RD  STATE    ← different subdivision!
-  ...
+  * 800-12124-000         1109 S TENNESSEE RD             STATE
+    800-07641-000         1202  TENNESEE RD               PINE RIDGE
+    ...
 
-CROSS-SUBDIVISION RULE DIFFERENCES:
-  STATE:
-    min floor area   min 1100.0 sqft  (standard lots)
-    min floor area   min 1450.0 sqft  (Lots 1-40, 224-226, 236, 237)
-    rear setback     min 50.0 ft  (specifically described lots)
+CROSS-SUBDIVISION RULE DIFFERENCES (* above):
+------------------------------------------------------------
 
-  PINE RIDGE (your parcel):
-    min floor area   min 1050.0 sqft
-    rear setback     min 30.0 ft
+  STATE  (e.g. 1109 S TENNESSEE RD):
+    min floor area                  min 1450.0 sqft  (Lots 1-40, 224-226, 236, 237)
+    min floor area                  min 1100.0 sqft  (standard lots)
+    rear setback                    min 50.0 ft  (specifically described lots)
+    rear setback                    min 30.0 ft  (standard lots)
+    ...
+
+  PINE RIDGE  (your parcel — for comparison):
+    min floor area                  min 1050.0 sqft
+    rear setback                    min 30.0 ft
+    ...
 ```
 
 ### Mobile home prohibition
@@ -238,7 +287,7 @@ per the Bill of Assurance.
 |----|-------------|
 | `USE-sfd` | Single-family dwelling *(default)* |
 | `USE-mobilehome` | Mobile home |
-| `USE-garage` | Detached garage / accessory structure |
+| `USE-garage` | Detached garage / accessory structure *(not addressed by the Pine Ridge or State BOAs, so there is no `RESTRICTS`/`ALLOWS` edge and the verdict is `INDETERMINATE`: city code governs)* |
 | `USE-duplex` | Dwelling, 2–4 units |
 | `USE-commercial` | Commercial / business use |
 
@@ -269,12 +318,14 @@ Then add to your MCP client config:
 
 Claude Code can then query the graph directly with Cypher.
 
-> **Note on `.mcp.json`:** The repo includes a `.mcp.json` with a pre-filled
+> **Note on `.mcp.json`:** The repo includes a `.mcp.json` with an
 > `Authorization` header. This is the Relate server's own auto-generated local
-> credential (stored in `upzone.rl.auth-token`), not a third-party API key.
-> It is specific to the committed `upzone.rl` and grants access only to the
-> local MCP server you are running yourself. No external service or account is
-> involved.
+> credential, not a third-party API key; it only grants access to the local MCP
+> server you run yourself. The token file (`upzone.rl.auth-token`) is gitignored,
+> so a fresh clone's server may generate a different token. If your MCP client
+> gets a 401, copy the token from the `upzone.rl.auth-token` file that
+> `relate serve` writes next to `upzone.rl` into the `Authorization` header in
+> `.mcp.json`. The CLI (`./upzone.sh`) needs no token.
 
 ### Sample questions you can ask an AI agent
 
@@ -358,6 +409,8 @@ scripts/
   download_boas.py            ← download BOA PDFs
   extract_boa_text.py         ← extract text from BOA PDFs
   ocr_code.py                 ← OCR scanned municipal code PDFs
+  serve_demo.py               ← serves the browser demo in docs/
+docs/                         ← browser demo (index.html) + recorded MCP demo scripts
 sources/                      ← original scanned municipal code PDFs
 data/
   raw/
