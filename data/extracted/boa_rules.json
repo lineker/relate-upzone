@@ -16,6 +16,7 @@
           "clause_no": "1",
           "text": "Each homesite is restricted to the construction of one single family dwelling unit per lot.",
           "restricts": ["USE-mobilehome", "USE-commercial", "USE-duplex"],
+          "restricts_basis": "inferred: the BOA never names these uses; they are excluded by the one-single-family-dwelling-per-lot covenant (see also clause 4, permanent structure)",
           "allows": ["USE-sfd"],
           "requires": [],
           "source_ref": "PINE_RIDGE p.2",
@@ -29,6 +30,24 @@
           "requires": ["DR-pr-arch-approval"],
           "source_ref": "PINE_RIDGE p.2",
           "source_quote": "No residence or structure shall be erected, placed or altered on any lot until after the building plans, specifications and plat plans ... have been approved in writing"
+        },
+        {
+          "clause_no": "3",
+          "text": "During construction of a permanent dwelling a temporary structure may be erected on the homesite, but it must be removed or replaced with a permanent structure within six months or it is subject to condemnation and removal.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-temp-structure"],
+          "source_ref": "PINE_RIDGE p.2",
+          "source_quote": "a temporary structure may be erected on a homesite which must be either removed or replaced with a permanent structure within six (6) months from the date the erection of the temporary structure was begun."
+        },
+        {
+          "clause_no": "4",
+          "text": "The dwelling unit must be a permanent structure with an exterior of wood, anodized metal, masonry, natural stone, masonite or equivalent approved materials.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-pr-permanent"],
+          "source_ref": "PINE_RIDGE p.2",
+          "source_quote": "The dwelling unit must be a permanent structure and must have a material exterior composed of wood, anodized metal, masonry or cut natural or native stone, masonite or a combination of said materials or equivalent materials"
         },
         {
           "clause_no": "5a",
@@ -66,7 +85,9 @@
         {"id": "DR-pr-side", "kind": "side_setback", "op": "min", "value": 15, "unit": "ft", "applies_to": "USE-sfd", "condition": "or 10% of average lot width, whichever is greater", "defined_in": "PINE RIDGE:6"},
         {"id": "DR-pr-sidestreet", "kind": "side_setback_street", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": "if side line borders a public street", "defined_in": "PINE RIDGE:6"},
         {"id": "DR-pr-fence", "kind": "front_fence_height", "op": "max", "value": 3, "unit": "ft", "applies_to": "USE-sfd", "condition": "between street easement and front of dwelling", "defined_in": "PINE RIDGE:6"},
-        {"id": "DR-pr-arch-approval", "kind": "architectural_approval", "op": "eq", "value": 1, "unit": "bool", "applies_to": "USE-sfd", "condition": "written approval of plans required before building", "defined_in": "PINE RIDGE:2"}
+        {"id": "DR-pr-arch-approval", "kind": "architectural_approval", "op": "eq", "value": 1, "unit": "bool", "applies_to": "USE-sfd", "condition": "written approval of plans required before building", "defined_in": "PINE RIDGE:2"},
+        {"id": "DR-pr-temp-structure", "kind": "temporary_structure_max", "op": "max", "value": 6, "unit": "months", "applies_to": "USE-sfd", "condition": "temporary structure allowed only while a permanent dwelling is under construction", "defined_in": "PINE RIDGE:3"},
+        {"id": "DR-pr-permanent", "kind": "permanent_structure", "op": "eq", "value": 1, "unit": "bool", "applies_to": "USE-sfd", "condition": "dwelling must be a permanent structure with approved exterior materials", "defined_in": "PINE RIDGE:4"}
       ]
     },
     {
@@ -78,10 +99,29 @@
           "clause_no": "1",
           "text": "Each homesite is restricted to one single family dwelling unit per lot.",
           "restricts": ["USE-mobilehome", "USE-commercial", "USE-duplex"],
+          "restricts_basis": "inferred: the BOA never names these uses; they are excluded by the one-single-family-dwelling-per-lot covenant (see also clause 4, permanent structure)",
           "allows": ["USE-sfd"],
           "requires": [],
           "source_ref": "STATE p.2",
           "source_quote": "to the construction of one single family dwelling unit per lot."
+        },
+        {
+          "clause_no": "3",
+          "text": "During construction of a permanent dwelling a temporary structure may be erected on the homesite, but it must be removed or replaced with a permanent structure within six months or it is subject to condemnation and removal.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-temp-structure"],
+          "source_ref": "STATE p.2",
+          "source_quote": "a temporary structure may be erected on a homesite which must be either removed or replaced with a permanent structure within six (6) months from the date the erection of the temporary structure was begun."
+        },
+        {
+          "clause_no": "4",
+          "text": "The dwelling unit must be a permanent structure with an exterior of wood, anodized metal, masonry, natural stone, masonite or equivalent approved materials.",
+          "restricts": [],
+          "allows": [],
+          "requires": ["DR-st-permanent"],
+          "source_ref": "STATE p.3",
+          "source_quote": "The dwelling unit must be a permanent structure and must have a material exterior composed of wood, anodized metal, masonry or cut natural or native stone, masonite or a combination of said materials or equivalent materials"
         },
         {
           "clause_no": "5a",
@@ -130,7 +170,9 @@
         {"id": "DR-st-rear-premium", "kind": "rear_setback", "op": "min", "value": 50, "unit": "ft", "applies_to": "USE-sfd", "condition": "specifically described lots", "defined_in": "STATE:5c"},
         {"id": "DR-st-side", "kind": "side_setback", "op": "min", "value": 15, "unit": "ft", "applies_to": "USE-sfd", "condition": "or 10% of average lot width, whichever is greater", "defined_in": "STATE:6"},
         {"id": "DR-st-sidestreet", "kind": "side_setback_street", "op": "min", "value": 30, "unit": "ft", "applies_to": "USE-sfd", "condition": "if side line borders a public street", "defined_in": "STATE:6"},
-        {"id": "DR-st-fence", "kind": "front_fence_height", "op": "max", "value": 3, "unit": "ft", "applies_to": "USE-sfd", "condition": "between street easement and front of dwelling", "defined_in": "STATE:6"}
+        {"id": "DR-st-fence", "kind": "front_fence_height", "op": "max", "value": 3, "unit": "ft", "applies_to": "USE-sfd", "condition": "between street easement and front of dwelling", "defined_in": "STATE:6"},
+        {"id": "DR-st-temp-structure", "kind": "temporary_structure_max", "op": "max", "value": 6, "unit": "months", "applies_to": "USE-sfd", "condition": "temporary structure allowed only while a permanent dwelling is under construction", "defined_in": "STATE:3"},
+        {"id": "DR-st-permanent", "kind": "permanent_structure", "op": "eq", "value": 1, "unit": "bool", "applies_to": "USE-sfd", "condition": "dwelling must be a permanent structure with approved exterior materials", "defined_in": "STATE:4"}
       ]
     }
   ]

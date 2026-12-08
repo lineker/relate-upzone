@@ -35,8 +35,9 @@ not a lookup:
 The killer demo is the **adjacent-parcel rule diff**: Pine Ridge and State
 subdivisions share a street boundary (Tennessee Rd / Minneapolis Ln). Both
 subdivisions allow single-family dwellings — but State requires **1,100–1,450
-sq ft** minimum floor area and a **50 ft rear setback** on premium lots, while
-Pine Ridge requires only 1,050 sq ft and 30 ft. That difference is invisible
+sq ft** minimum floor area (Pine Ridge: 1,050 sq ft), and State has a
+**50 ft rear setback** on specifically described lots (30 ft on standard lots,
+the same as Pine Ridge). That difference is invisible
 in a flat database; it's one graph query here.
 
 ---
@@ -55,7 +56,7 @@ in a flat database; it's one graph query here.
 
 | Relationship | Meaning |
 |-------------|---------|
-| `ADJACENT_TO` | Geospatially derived (bbox proximity, ~10 m buffer) |
+| `ADJACENT_TO` | Geospatially derived (bbox proximity, ~10 m buffer). Stored one-way, so match it undirected: `(a)-[:ADJACENT_TO]-(b)` |
 | `IN_SUBDIVISION` | Parcel → Subdivision (normalized name join) |
 | `GOVERNED_BY` | Subdivision → BOAClause |
 | `REQUIRES` | BOAClause → DimensionalRule |
@@ -91,7 +92,13 @@ Rebuild the store from these with `scripts/build_graph.py --reset` (see [step 3]
 ## Demo
 
 - Demo video: **TODO: add Devpost/YouTube link**
-- Browser demo: `.venv/bin/python scripts/serve_demo.py` (default port 8742) serves `docs/index.html`
+- Browser demo, with a **Graph view** tab that draws the parcel's neighborhood from the live `upzone.rl` (parcels, subdivisions, BOA clauses, rules, uses; click a node to see its `source_quote`). Needs the MCP server running:
+  ```bash
+  relate serve --database ./upzone.rl --mcp 7475      # terminal 1
+  .venv/bin/python scripts/serve_demo.py              # terminal 2 → http://localhost:8742
+  ```
+  ![Graph view of parcel 800-07639-000: Pine Ridge and State parcels, their BOA clauses and rules](docs/screenshot-graph.png)
+  *Parcel 800-07639-000 (white), its Pine Ridge and State neighbors, and the BOA clauses and rules that govern each subdivision.*
 - Recorded MCP queries and results: [`docs/mcp-demo-script.md`](docs/mcp-demo-script.md), [`docs/demo-rv-case.md`](docs/demo-rv-case.md)
 
 ---
@@ -221,7 +228,7 @@ UPZONE VERDICT
 ====================================================================
 
 PERMITTED: a single-family dwelling is allowed in PINE RIDGE,
-subject to 9 BOA requirement(s).
+subject to 11 BOA requirement(s).
 
 APPLICABLE RULES (from BOA + city code):
 --------------------------------------------------
@@ -235,7 +242,7 @@ APPLICABLE RULES (from BOA + city code):
   ...
 ```
 
-### "Why can my neighbor build bigger than me?"
+### "Why must my neighbor build a bigger house than me?"
 
 ```
 $ ./upzone.sh neighbors 800-07639-000
@@ -270,11 +277,13 @@ CROSS-SUBDIVISION RULE DIFFERENCES (* above):
 ```
 $ ./upzone.sh ask 800-07706-000 --use USE-mobilehome
 
-PROHIBITED: a mobile home is not permitted in PINE RIDGE
-per the Bill of Assurance.
+PROHIBITED: a mobile home is not permitted in PINE RIDGE under the
+Bill of Assurance. This is an interpretation: the BOA does not name this use,
+but limits each lot to one single-family dwelling (clause 1) that must be a
+permanent structure (clause 4).
 
   [PINE RIDGE BOA clause 1]
-    mobile home is PROHIBITED in PINE RIDGE
+    mobile home is PROHIBITED in PINE RIDGE (inferred from the one-dwelling-per-lot covenant)
     "Each homesite in Pine Ridge Addition ... is restricted to the
      construction of one single family dwelling unit per lot."
 ```
@@ -336,20 +345,23 @@ answer free-form questions by writing Cypher against the live graph. Try these:
 
 **"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"**
 
-The agent discovers that `parceltype: RV` is the Izard County assessor code for
-*Residential Vacant* (empty lot), not recreational vehicle permission. It then
-traverses to the Pine Ridge BOA, which explicitly restricts the lot to one
-single-family dwelling and prohibits mobile homes. Verdict: **PROHIBITED** — a
-city mobile-home permit exists but cannot override a BOA covenant.
+The agent discovers that `parceltype: RV` most likely means *Residential Vacant*
+(all 628 `RV` parcels have no improvements; the county's code table isn't in
+this repo), not recreational vehicle permission. It then traverses to the Pine
+Ridge BOA, which restricts the lot to one single-family dwelling (clause 1) that
+must be a permanent structure (clause 4). The BOA never names RVs or mobile
+homes, so the verdict, **PROHIBITED**, is an interpretation; the graph flags
+those restrictions as inferred. A city mobile-home permit exists but cannot
+override a BOA covenant.
 
 ---
 
-**"Why can my neighbor across Tennessee Rd build a bigger house than me?"**
+**"Why must my neighbor across Tennessee Rd build a bigger house than me?"**
 
 Parcels on opposite sides of Tennessee Rd are in different subdivisions.
 The agent finds the boundary pairs via `ADJACENT_TO` edges and compares
-`DimensionalRule` nodes: State subdivision requires 1,100–1,450 sqft minimum
-floor area; Pine Ridge requires only 1,050 sqft. The invisible boundary is
+`DimensionalRule` nodes: State subdivision requires a minimum of 1,100–1,450
+sqft of floor area; Pine Ridge requires a minimum of 1,050 sqft. The invisible boundary is
 one graph query.
 
 ---

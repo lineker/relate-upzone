@@ -50,9 +50,11 @@ RETURN p.apn, p.address, p.parceltype, p.owner, p.subdivision
 
 **Result:** `parceltype: RV`, `subdivision: PINE RIDGE`
 
-**Key point:** `RV` is the Izard County assessor code for *Residential
-Vacant* — an empty lot awaiting construction, not recreational vehicle
-permission.
+**Key point:** `RV` most likely means *Residential Vacant* (an empty lot),
+not recreational vehicle permission: all 628 `RV` parcels in the graph have
+`totalvalue = landvalue` (no improvements), while the 32 `RI` parcels all have
+improvements. The county's code table isn't in this repo, so this is an
+inference.
 
 ### Step 2 — Traverse to the BOA use rules
 
@@ -74,8 +76,11 @@ ORDER BY c.clause_no
 | 1 | RESTRICTS | dwelling 2-4 units |
 | 1 | RESTRICTS | commercial / business use |
 
-**Key point:** An RV used as a dwelling is closest to `mobile home` —
-explicitly restricted. The BOA source quote:
+**Key point:** The BOA never names RVs or mobile homes. The `RESTRICTS`
+edges are inferred from clause 1 (one single-family dwelling per lot; see the
+clause's `restricts_basis` property). Clause 4 adds that the dwelling must be a
+permanent structure, and clause 3 allows a temporary structure for only 6
+months during construction. The clause 1 source quote:
 > *"Each homesite in Pine Ridge Addition … is restricted to the construction
 > of one single family dwelling unit per lot."*
 
@@ -98,7 +103,7 @@ any one of them.
 
 ---
 
-## Demo case 2 — "Why can my neighbor build bigger than me?"
+## Demo case 2 — "Why must my neighbor build a bigger house than me?"
 
 **Why it's compelling:** Parcels on opposite sides of Tennessee Rd are in
 different subdivisions (Pine Ridge vs State) with genuinely different rules.
@@ -107,12 +112,13 @@ The boundary is invisible on the ground.
 ### Find the boundary parcels
 
 ```cypher
-MATCH (a:Parcel)-[:ADJACENT_TO]->(b:Parcel)
-WHERE a.subdivision = 'PINE RIDGE' AND b.subdivision = 'STATE'
-  AND (toLower(a.address) CONTAINS 'tennessee'
-       OR toLower(b.address) CONTAINS 'tennessee')
-RETURN a.apn, a.address AS pine_ridge,
+// ADJACENT_TO is stored one-way, so match it undirected
+// (directed matching finds only 17 of the 42 Pine Ridge–State pairs)
+MATCH (a:Parcel {subdivision: 'PINE RIDGE'})-[:ADJACENT_TO]-(b:Parcel {subdivision: 'STATE'})
+WHERE toLower(b.address) CONTAINS 'tennessee'
+RETURN DISTINCT a.apn, a.address AS pine_ridge,
        b.apn, b.address AS state
+ORDER BY state, pine_ridge
 LIMIT 8
 ```
 
@@ -139,8 +145,10 @@ ORDER BY max_min_sqft DESC
 | STATE | 1,100 sqft | 1,450 sqft |
 | PINE RIDGE | 1,050 sqft | 1,050 sqft |
 
-State subdivision premium lots (1–40, 224–226, 236, 237) require 38% more
-floor area than Pine Ridge standard lots. Neighbors across the street live
+These are *minimums*: State subdivision premium lots (1–40, 224–226, 236, 237)
+must have at least 38% more floor area than Pine Ridge lots. State also has a
+50 ft rear setback on "specifically described lots" (30 ft on standard lots,
+same as Pine Ridge). Neighbors across the street live
 under different rules — and the graph tells you exactly why.
 
 ---
@@ -265,7 +273,7 @@ validity, renewable 6 months with Commission approval · source: Title 11
 | 0:08 | Paste system prompt | *"You are a buildability assistant for parcel 800-07706-000…"* |
 | 0:15 | Ask: *"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"* | Claude writes Cypher live, no APN typed by user |
 | 0:35 | Show verdict: PROHIBITED | Highlight the 3-hop traversal path in Claude's response |
-| 0:45 | Ask: *"Why can my neighbor across Tennessee Rd build a bigger house than me?"* | Claude runs boundary query + size comparison |
+| 0:45 | Ask: *"Why must my neighbor across Tennessee Rd build a bigger house than me?"* | Claude runs boundary query + size comparison |
 | 1:05 | Show: State 1,100–1,450 sqft vs Pine Ridge 1,050 sqft, real addresses | "The difference lives in the graph" |
 | 1:20 | Ask: *"What are my setback rules and where do they come from?"* | Claude returns all 4 setbacks with verbatim BOA source quotes |
 | 1:35 | End | Show `upzone.rl` file — single file, ships in the repo |

@@ -207,6 +207,7 @@ def build(db_path: str) -> None:
                        c.text         = $text,
                        c.source_ref   = $source_ref,
                        c.source_quote = $source_quote,
+                       c.restricts_basis = $restricts_basis,
                        c.embedding    = vector($emb, $dim, FLOAT32)""",
                 {
                     "id": clause_id,
@@ -215,6 +216,7 @@ def build(db_path: str) -> None:
                     "text": clause["text"],
                     "source_ref": clause["source_ref"],
                     "source_quote": clause.get("source_quote", ""),
+                    "restricts_basis": clause.get("restricts_basis"),
                     "emb": _zero_vec(EMBED_DIM),
                     "dim": EMBED_DIM,
                 },

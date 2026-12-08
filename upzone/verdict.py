@@ -98,7 +98,7 @@ def build_verdict(
                 rules.append(RuleResult(
                     source=source_label,
                     kind="use_restriction",
-                    description=f"{u['name']} is PROHIBITED in {sub_name}",
+                    description=f"{u['name']} is PROHIBITED in {sub_name} (inferred from the one-dwelling-per-lot covenant)",
                     source_quote=quote,
                 ))
         for u in cl["allows"]:
@@ -132,8 +132,10 @@ def build_verdict(
 
     if allowed is False:
         summary = (
-            f"PROHIBITED: {use_label} is not permitted in {sub_name} "
-            f"per the Bill of Assurance."
+            f"PROHIBITED: {use_label} is not permitted in {sub_name} under the "
+            f"Bill of Assurance. This is an interpretation: the BOA does not name "
+            f"this use, but limits each lot to one single-family dwelling "
+            f"(clause 1) that must be a permanent structure (clause 4)."
         )
     elif allowed is True:
         summary = (

@@ -90,7 +90,7 @@
   .cypher-bar textarea {
     flex: 1; background: transparent; border: none; color: var(--accent2);
     font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.8rem;
-    resize: none; outline: none; line-height: 1.6; min-height: 54px; max-height: 180px;
+    resize: vertical; outline: none; line-height: 1.6; min-height: 54px; max-height: 50vh; overflow-y: auto;
   }
   .run-btn { margin-top: 2px; }
 
@@ -181,6 +181,26 @@
     padding: 0.2rem 0; border-bottom: 1px solid rgba(42,45,58,0.5); }
   .sub-card .rule-row:last-child { border-bottom: none; }
   .rule-val { font-weight: 600; color: var(--text); }
+
+  /* ---- tabs + graph view ---- */
+  .tabbar { display: flex; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .tab { padding: 0.55rem 1.1rem; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    color: var(--muted); border-bottom: 2px solid transparent; user-select: none; }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .graph-panel { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .graph-toolbar { padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); display: flex;
+    gap: 0.75rem; align-items: center; flex-wrap: wrap; font-size: 0.78rem; }
+  .graph-toolbar input[type=text] { max-width: 260px; }
+  .graph-toolbar label { color: var(--muted); display: flex; gap: 0.3rem; align-items: center; cursor: pointer; }
+  .graph-body { flex: 1; display: grid; grid-template-columns: 1fr 280px; min-height: 0; }
+  #graphCanvas { background: var(--bg); min-height: 0; }
+  .graph-side { border-left: 1px solid var(--border); overflow-y: auto; padding: 0.9rem; font-size: 0.78rem; }
+  .graph-side h4 { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin: 0 0 0.5rem; }
+  .legend-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+  .legend-sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .prop-row { padding: 0.25rem 0; border-bottom: 1px solid rgba(42,45,58,0.5); word-break: break-word; }
+  .prop-row b { color: var(--accent2); font-weight: 600; display: block; font-size: 0.68rem; }
 </style>
 </head>
 <body>
@@ -220,13 +240,33 @@
 
   <!-- main -->
   <div class="main">
-    <div class="cypher-bar">
+    <div class="tabbar">
+      <div class="tab active" id="tabQuery" onclick="showTab('query')">Query &amp; verdict</div>
+      <div class="tab" id="tabGraph" onclick="showTab('graph')">Graph view</div>
+    </div>
+    <div class="cypher-bar" id="cypherBar">
       <textarea id="cypherInput" spellcheck="false" placeholder="// Cypher query…"></textarea>
       <button class="run-btn" onclick="runCypher()">Run</button>
     </div>
     <div class="results" id="results">
       <div style="color:var(--muted);font-size:0.85rem;padding:1rem">
         Select a demo question or enter an APN to get started.
+      </div>
+    </div>
+    <div class="graph-panel" id="graphPanel">
+      <div class="graph-toolbar">
+        <input type="text" id="graphApn" placeholder="APN or address…">
+        <button onclick="loadGraph()">Show graph</button>
+        <label><input type="checkbox" id="graphPermits" onchange="loadGraph()"> permits &amp; city code</label>
+        <span id="graphInfo" style="color:var(--muted);margin-left:auto"></span>
+      </div>
+      <div class="graph-body">
+        <div id="graphCanvas"></div>
+        <div class="graph-side">
+          <h4>Legend</h4><div id="graphLegend"></div>
+          <h4 style="margin-top:1rem">Selected</h4>
+          <div id="graphDetail" style="color:var(--muted)">Click a node or edge.</div>
+        </div>
       </div>
     </div>
     <div class="status-bar">
@@ -237,6 +277,7 @@
   </div>
 </div>
 
+<script src="vendor/vis-network.min.js"></script>
 <script>
 // Proxy endpoint served by scripts/serve_demo.py on the same origin —
 // avoids CORS by keeping the fetch on the same host/port as the page.
@@ -264,19 +305,18 @@ RETURN c.clause_no AS clause, type(rel) AS ruling,
        u.name AS use, c.source_quote AS quote
 ORDER BY c.clause_no`,
     ],
-    explain: `"RV" in the GIS is the Izard County code for <b>Residential Vacant</b> — an empty lot, not recreational vehicle permission. The Pine Ridge BOA (clause 1) restricts the lot to one single-family dwelling and explicitly prohibits mobile homes. An RV used as a dwelling falls under the mobile-home prohibition. The city has a mobile-home permit, but a city permit cannot override a BOA covenant.`,
+    explain: `"RV" in the GIS most likely means <b>Residential Vacant</b>, not recreational vehicle: all 628 RV parcels in the graph have total value equal to land value (no improvements), while the 32 "RI" parcels all have improvements. The county code table isn't in this repo, so this is an inference. The Pine Ridge BOA never mentions RVs or mobile homes. Clause 1 restricts each lot to <b>one single-family dwelling</b>, clause 4 requires the dwelling to be a <b>permanent structure</b>, and clause 3 allows a temporary structure only for 6 months while a permanent dwelling is being built. Reading those together, living in an RV is <b>not permitted</b>; the mobile-home and other restrictions in the graph are inferred from clause 1 (see <code>restricts_basis</code> on the clause). A city permit cannot override a BOA covenant.`,
   },
   {
-    q: 'Why can my neighbor build bigger?',
+    q: 'Why must my neighbor build bigger?',
     hint: 'Tennessee Rd straddles the Pine Ridge / State boundary',
-    cypher: `// Boundary parcels on Tennessee Rd
-MATCH (a:Parcel)-[:ADJACENT_TO]->(b:Parcel)
-WHERE a.subdivision = 'PINE RIDGE' AND b.subdivision = 'STATE'
-  AND (toLower(a.address) CONTAINS 'tennessee'
-    OR toLower(b.address) CONTAINS 'tennessee')
-RETURN a.apn AS pine_ridge_apn, a.address AS pine_ridge_addr,
+    cypher: `// Boundary parcels on Tennessee Rd (ADJACENT_TO is stored one-way, so match undirected)
+MATCH (a:Parcel {subdivision: 'PINE RIDGE'})-[:ADJACENT_TO]-(b:Parcel {subdivision: 'STATE'})
+WHERE toLower(b.address) CONTAINS 'tennessee'
+RETURN DISTINCT a.apn AS pine_ridge_apn, a.address AS pine_ridge_addr,
        b.apn AS state_apn,       b.address AS state_addr
-LIMIT 6`,
+ORDER BY state_addr, pine_ridge_addr
+LIMIT 8`,
     followUp: [
       `// Min floor area comparison across both subdivisions
 MATCH (s:Subdivision)-[:GOVERNED_BY]->(c:BOAClause)
@@ -286,8 +326,16 @@ RETURN s.name AS subdivision,
        max(d.value) AS max_min_sqft,
        min(d.value) AS std_min_sqft
 ORDER BY max_min_sqft DESC`,
+      `// Rear setback and heated-area differences, with the lots they apply to
+MATCH (s:Subdivision)-[:GOVERNED_BY]->(c:BOAClause)
+      -[:REQUIRES]->(d:DimensionalRule)
+WHERE d.kind IN ['rear_setback', 'min_heated_area']
+RETURN s.name AS subdivision, d.kind AS rule, d.op AS op,
+       d.value AS value, d.unit AS unit, d.condition AS applies_to,
+       c.clause_no AS clause
+ORDER BY rule, subdivision, value`,
     ],
-    explain: `Parcels on opposite sides of Tennessee Rd are in <b>different subdivisions</b> with different Bills of Assurance. Pine Ridge requires a minimum of <b>1,050 sqft</b>; State requires <b>1,100 sqft</b> standard or <b>1,450 sqft</b> on premium lots (lots 1–40, 224–226, 236–237). The boundary is invisible on the ground but encoded in the graph.`,
+    explain: `Parcels on opposite sides of Tennessee Rd are in <b>different subdivisions</b> with different Bills of Assurance. These are <b>minimums</b>, not caps: Pine Ridge requires at least <b>1,050 sqft</b>; State requires at least <b>1,100 sqft</b> on standard lots and <b>1,450 sqft</b> on lots 1–40, 224–226, 236–237. State also has a <b>50 ft rear setback</b> on specifically described lots (30 ft on standard lots, same as Pine Ridge). The boundary is invisible on the ground but encoded in the graph.`,
   },
   {
     q: 'Can I build a detached garage?',
@@ -337,7 +385,7 @@ RETURN n.apn, n.address, n.owner, n.subdivision
 UNION
 MATCH (n:Parcel)-[:ADJACENT_TO]->(p:Parcel {apn: '800-07706-000'})
 RETURN n.apn, n.address, n.owner, n.subdivision`,
-    explain: `Owner data comes directly from the Arkansas GIS public parcel record — no scraping, no paid service. Two adjacent lots are owned by OPEN AIR PROPERTIES LLC, which also owns the lot immediately to the south. Useful context for understanding land consolidation potential or contacting neighbors about shared access.`,
+    explain: `Owner data comes directly from the Arkansas GIS public parcel record — no scraping, no paid service. Two of the three adjacent lots (1503 and 1505 Indianapolis Ave) are owned by OPEN AIR PROPERTIES LLC. Useful context for understanding land consolidation potential or contacting neighbors about shared access.`,
   },
   {
     q: 'How much does demolition cost?',
@@ -436,13 +484,21 @@ function renderExplain(html) {
 }
 
 function setResults(nodes) {
+  showTab('query');
   const r = document.getElementById('results');
   r.innerHTML = '';
   nodes.forEach(n => r.appendChild(n));
 }
 
+function autosizeCypher() {
+  const t = document.getElementById('cypherInput');
+  t.style.height = 'auto';
+  t.style.height = t.scrollHeight + 'px';   // grow to fit; CSS max-height caps it, then it scrolls
+}
+
 function setCypher(text) {
   document.getElementById('cypherInput').value = text;
+  autosizeCypher();
 }
 
 // ------------------------------------------------------------------ //
@@ -591,6 +647,191 @@ async function runDemo(idx) {
 }
 
 // ------------------------------------------------------------------ //
+// Graph view (vis-network, vendored in docs/vendor/)
+// ------------------------------------------------------------------ //
+const SUB_COLORS = ['#6366f1', '#22d3ee', '#f472b6', '#a3e635'];
+const NODE_STYLE = {
+  Subdivision:       { color: '#a78bfa', shape: 'box',     size: 26, legend: 'Subdivision' },
+  BOAClause:         { color: '#f59e0b', shape: 'box',     size: 16, legend: 'BOA clause' },
+  DimensionalRule:   { color: '#22c55e', shape: 'diamond', size: 16, legend: 'Dimensional rule' },
+  Use:               { color: '#ef4444', shape: 'hexagon', size: 18, legend: 'Use' },
+  PermitRequirement: { color: '#fb923c', shape: 'triangle', size: 15, legend: 'Permit requirement' },
+  CodeSection:       { color: '#94a3b8', shape: 'square',  size: 15, legend: 'City code section' },
+};
+const EDGE_COLORS = { RESTRICTS: '#ef4444', ALLOWS: '#22c55e', ADJACENT_TO: '#64748b' };
+let network = null, graphData = null, subColor = {};
+
+function showTab(which) {
+  const g = which === 'graph';
+  document.getElementById('tabQuery').classList.toggle('active', !g);
+  document.getElementById('tabGraph').classList.toggle('active', g);
+  document.getElementById('cypherBar').style.display = g ? 'none' : '';
+  document.getElementById('results').style.display   = g ? 'none' : '';
+  document.getElementById('graphPanel').style.display = g ? 'flex' : 'none';
+  if (g) {
+    const inp = document.getElementById('graphApn');
+    if (!inp.value) inp.value = document.getElementById('apnInput').value;
+    if (!graphData) loadGraph();
+  }
+}
+
+function nodeLabel(n) {
+  const p = n.properties, l = n.labels[0];
+  switch (l) {
+    case 'Parcel':          return p.address ? p.address.replace(/\s+/g, ' ') : p.apn;
+    case 'Subdivision':     return p.name;
+    case 'BOAClause':       return 'cl. ' + p.clause_no;
+    case 'DimensionalRule': return `${String(p.kind).replace(/_/g, ' ')}\n${p.op ?? ''} ${p.value ?? ''}${p.unit ? ' ' + p.unit : ''}`;
+    case 'Use':             return p.name;
+    case 'PermitRequirement': return p.name;
+    case 'CodeSection':     return '§ ' + (p.section ?? p.id);
+    default:                return String(p.name ?? p.id ?? n.id);
+  }
+}
+
+function styleNode(n, focusApn) {
+  const l = n.labels[0], p = n.properties;
+  if (l === 'Parcel') {
+    const c = subColor[p.subdivision] ?? '#6366f1';
+    const focus = p.apn === focusApn;
+    return { shape: 'dot', size: focus ? 22 : 11, color: { background: c, border: focus ? '#fff' : c },
+             borderWidth: focus ? 3 : 1 };
+  }
+  const st = NODE_STYLE[l] ?? { color: '#888', shape: 'dot', size: 12 };
+  return { shape: st.shape, size: st.size, color: st.color };
+}
+
+function mergeGraph(into, data) {
+  // collect every NODE / RELATIONSHIP value in the result rows
+  const visit = v => {
+    if (!v || typeof v !== 'object') return;
+    if (Array.isArray(v)) return v.forEach(visit);
+    if (v.kind === 'node') into.nodes.set(v.id, v);
+    else if (v.kind === 'relationship') into.rels.set(v.id, v);
+  };
+  data.rows.forEach(row => data.columns.forEach(c => visit(row[c])));
+}
+
+async function loadGraph() {
+  const info = document.getElementById('graphInfo');
+  const q = document.getElementById('graphApn').value.trim();
+  if (!q) return;
+  info.textContent = 'loading…';
+  try {
+    const g = { nodes: new Map(), rels: new Map() };
+
+    // 1. focus parcel + neighbours
+    const f = await mcp(
+      `MATCH (p:Parcel) WHERE p.apn = $q OR toLower(p.address) CONTAINS toLower($q)
+       WITH p ORDER BY p.apn LIMIT 1
+       OPTIONAL MATCH (p)-[r:ADJACENT_TO]-(n:Parcel)
+       RETURN p, r, n`, { q });
+    if (!f.rows.length) { info.textContent = 'no parcel found'; return; }
+    const focusApn = f.rows[0].p.properties.apn;
+    mergeGraph(g, f);
+
+    // 2. subdivisions of those parcels
+    const apns = [...g.nodes.values()].map(n => n.properties.apn);
+    const sd = await mcp(
+      `MATCH (q:Parcel)-[r:IN_SUBDIVISION]->(s:Subdivision) WHERE q.apn IN $apns RETURN r, s`, { apns });
+    mergeGraph(g, sd);
+    const subs = [...g.nodes.values()].filter(n => n.labels[0] === 'Subdivision').map(n => n.properties.name);
+    subColor = {};
+    subs.sort().forEach((s, i) => subColor[s] = SUB_COLORS[i % SUB_COLORS.length]);
+
+    // 3. BOA clauses, rules, uses
+    const boa = await mcp(
+      `MATCH (s:Subdivision)-[g:GOVERNED_BY]->(c:BOAClause) WHERE s.name IN $subs
+       OPTIONAL MATCH (c)-[r:REQUIRES|RESTRICTS|ALLOWS]->(x)
+       RETURN g, c, r, x`, { subs });
+    mergeGraph(g, boa);
+
+    // 4. optional: permits + city code for the uses we found
+    if (document.getElementById('graphPermits').checked) {
+      const uses = [...g.nodes.values()].filter(n => n.labels[0] === 'Use').map(n => n.properties.id);
+      const pm = await mcp(
+        `MATCH (u:Use)-[n:NEEDS]->(pr:PermitRequirement) WHERE u.id IN $uses
+         OPTIONAL MATCH (pr)-[d:DEFINED_IN]->(cs:CodeSection)
+         RETURN u, n, pr, d, cs`, { uses });
+      mergeGraph(g, pm);
+    }
+
+    drawGraph(g, focusApn);
+    const nParcels = [...g.nodes.values()].filter(n => n.labels[0] === 'Parcel').length;
+    info.textContent = `${g.nodes.size} nodes · ${g.rels.size} relationships · ${nParcels} parcels`;
+  } catch (e) {
+    info.textContent = 'error: ' + e.message;
+  }
+}
+
+function drawGraph(g, focusApn) {
+  const nodes = [...g.nodes.values()].map(n => ({
+    id: n.id, label: nodeLabel(n), raw: n,
+    font: { color: '#e2e8f0', size: n.labels[0] === 'Parcel' ? 11 : 12, multi: false },
+    ...styleNode(n, focusApn),
+  }));
+  const edges = [...g.rels.values()]
+    .filter(r => g.nodes.has(r.start_node) && g.nodes.has(r.end_node))
+    .map(r => ({
+      id: r.id, from: r.start_node, to: r.end_node, label: r.type, raw: r,
+      arrows: 'to', smooth: false, width: r.type === 'ADJACENT_TO' ? 1 : 1.5,
+      color: { color: EDGE_COLORS[r.type] ?? '#475569', opacity: 0.8 },
+      font: { size: 8, color: '#64748b', strokeWidth: 0, align: 'middle' },
+      dashes: r.type === 'ADJACENT_TO',
+    }));
+  graphData = { nodes, edges };
+
+  const container = document.getElementById('graphCanvas');
+  if (network) network.destroy();
+  network = new vis.Network(container,
+    { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) },
+    { physics: { solver: 'forceAtlas2Based', stabilization: { iterations: 250 },
+                 forceAtlas2Based: { gravitationalConstant: -60, springLength: 90 } },
+      interaction: { hover: true, tooltipDelay: 200 }, layout: { improvedLayout: false } });
+  network.once('stabilizationIterationsDone', () => network.setOptions({ physics: false }));
+  network.on('click', params => {
+    if (params.nodes.length) showDetail(nodes.find(n => n.id === params.nodes[0]).raw);
+    else if (params.edges.length) showDetail(edges.find(e => e.id === params.edges[0]).raw);
+  });
+  drawLegend();
+}
+
+function drawLegend() {
+  const lg = document.getElementById('graphLegend');
+  lg.innerHTML = '';
+  const row = (color, text) => {
+    const r = el('div', 'legend-row');
+    const sw = el('span', 'legend-sw'); sw.style.background = color;
+    const t = el('span'); t.textContent = text;
+    r.append(sw, t); lg.appendChild(r);
+  };
+  Object.entries(subColor).forEach(([s, c]) => row(c, `Parcel in ${s}`));
+  Object.values(NODE_STYLE).forEach(st => {
+    if (graphData.nodes.some(n => n.raw.labels[0] === Object.keys(NODE_STYLE).find(k => NODE_STYLE[k] === st)))
+      row(st.color, st.legend);
+  });
+  row(EDGE_COLORS.RESTRICTS, 'RESTRICTS edge');
+  row(EDGE_COLORS.ALLOWS, 'ALLOWS edge');
+}
+
+function showDetail(raw) {
+  const d = document.getElementById('graphDetail');
+  d.innerHTML = '';
+  d.style.color = 'var(--text)';
+  const head = el('div', 'prop-row');
+  head.style.fontWeight = '600';
+  head.textContent = raw.kind === 'node' ? raw.labels.join(':') : `[:${raw.type}]`;
+  d.appendChild(head);
+  Object.entries(raw.properties).forEach(([k, v]) => {
+    if (k === 'embedding' || k === 'point') return;
+    const r = el('div', 'prop-row');
+    const b = el('b'); b.textContent = k;
+    const t = el('span'); t.textContent = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    r.append(b, t); d.appendChild(r);
+  });
+}
+
+// ------------------------------------------------------------------ //
 // Init
 // ------------------------------------------------------------------ //
 function buildDemoList() {
@@ -625,6 +866,8 @@ document.getElementById('apnInput').addEventListener('keydown', e => {
 });
 
 // Ctrl/Cmd+Enter in cypher textarea
+document.getElementById('graphApn').addEventListener('keydown', e => { if (e.key === 'Enter') loadGraph(); });
+document.getElementById('cypherInput').addEventListener('input', autosizeCypher);
 document.getElementById('cypherInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runCypher();
 });

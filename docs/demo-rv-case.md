@@ -27,11 +27,12 @@ No single document answers the question. The graph does.
 
 ### Step 1 — What does "parceltype: RV" actually mean?
 
-`RV` is an **Izard County assessor classification code** — it means
-*Residential Vacant* (an unimproved residential lot), not "recreational
-vehicle." The county uses it for empty lots awaiting construction. This is
-a critical disambiguation: the GIS label sounds like it permits RV living
-but it actually just means the lot is vacant.
+`RV` most likely means *Residential Vacant* (an unimproved residential lot),
+not "recreational vehicle." Evidence from the graph: all 628 `RV` parcels have
+`totalvalue = landvalue` (no improvements), while the 32 `RI` parcels all have
+improvements. The county's code table isn't in this repo, so this is an
+inference, not a confirmed definition. The GIS label sounds like it permits RV
+living but it most likely just means the lot is vacant.
 
 ```cypher
 MATCH (p:Parcel {apn: '800-07706-000'})
@@ -59,9 +60,10 @@ ORDER BY c.clause_no
 | 1 | RESTRICTS | dwelling 2-4 units |
 | 1 | RESTRICTS | commercial / business use |
 
-The BOA says nothing about "RV" explicitly. But it **does** restrict mobile
-homes — and a recreational vehicle used as a dwelling falls under that
-category. The source text:
+The BOA says nothing about "RV" or "mobile home" explicitly. The graph's
+`RESTRICTS` edges for mobile homes, commercial use and duplexes are
+**inferred** from clause 1 (one single-family dwelling per lot) and flagged with
+a `restricts_basis` property. The source text:
 
 > *"Each homesite in Pine Ridge Addition … is restricted to the construction
 > of one single family dwelling unit per lot."*
@@ -109,9 +111,11 @@ allowed by the BOA. It isn't.
 
 1. **"RV" in the GIS does not mean recreational vehicle** — it means
    *Residential Vacant* (empty lot awaiting construction).
-2. **The Pine Ridge BOA (clause 1) restricts the lot to one single-family
-   dwelling unit** — an RV used as a residence is not a constructed SFD,
-   and mobile homes are explicitly prohibited by the same clause.
+2. **The Pine Ridge BOA restricts the lot to one single-family dwelling**
+   (clause 1) that **must be a permanent structure** (clause 4); a temporary
+   structure is allowed only for 6 months during construction (clause 3). An RV
+   used as a residence is not a constructed permanent dwelling. The BOA does not
+   name mobile homes or RVs, so this is an interpretation, not an explicit ban.
 
 The city does have a mobile home installation permit, but a permit from the
 city cannot override a BOA restriction — the BOA is a private covenant that
@@ -159,8 +163,8 @@ relate serve --database ./upzone.rl --mcp 7475
 3. Ask: *"Does RV mean I can park an RV and live in it?"*
 4. Run `./upzone.sh ask 800-07706-000 --use USE-mobilehome`
 5. Walk through the three-layer reasoning:
-   - GIS `RV` = Residential Vacant (not recreational vehicle)
-   - BOA clause 1 restricts to SFD, explicitly prohibits mobile homes
+   - GIS `RV` most likely = Residential Vacant (not recreational vehicle), inferred from the data
+   - BOA clause 1 restricts to one SFD; clause 4 requires a permanent structure. Mobile homes are not named, so the restriction is inferred
    - City permit for mobile homes exists but is blocked by the BOA upstream
 6. Show the graph traversal: *"The answer lives in the connections, not in
    any single record."*
