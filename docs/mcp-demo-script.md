@@ -11,8 +11,17 @@ agent can answer by writing Cypher against the live graph.
 relate serve --database ./upzone.rl --mcp 7475
 
 # Auth token is persisted in upzone.rl.auth-token
-# .mcp.json in this repo wires Claude Code to the server automatically
+# .mcp.json in this repo wires Claude Code to the server automatically.
+# If Claude Code gets a 401, copy the token from upzone.rl.auth-token into the
+# Authorization header in .mcp.json (the token file is gitignored).
+
+# Second terminal: the browser demo (Query & verdict + Graph view tabs)
+.venv/bin/python scripts/serve_demo.py        # http://localhost:8742
 ```
+
+The CLI (`./upzone.sh`) can't open `upzone.rl` while `relate serve` is running
+(`storage locked`), so run the CLI examples before starting the server or after
+stopping it.
 
 ### System prompt (paste into Claude Code before starting the demo)
 
@@ -33,8 +42,8 @@ from context and writes the correct Cypher on its own.
 
 **Why it's the best opener:** The GIS record says `parceltype: RV` on the
 test parcel. A landowner naturally asks whether that means RV use is allowed.
-The answer requires three hops across two data sources — no single document
-can answer it.
+The answer requires three hops across three sources (county GIS, the
+subdivision BOA and the city code) — no single document can answer it.
 
 **What to say:** *"The county GIS says my parcel is type RV — does that mean
 I can live in an RV here?"*
@@ -97,8 +106,9 @@ restriction — the BOA is a private covenant that runs with the land.
 
 ### Verdict
 
-**RV living is PROHIBITED.** The GIS label misleads; the BOA closes the
-door. The answer lives in the connections between three documents, not in
+**RV living is PROHIBITED (an interpretation, not an explicit ban).** The GIS
+label misleads; the BOA's one-dwelling and permanent-structure covenants close
+the door. The answer lives in the connections between three documents, not in
 any one of them.
 
 ---
@@ -148,8 +158,8 @@ ORDER BY max_min_sqft DESC
 These are *minimums*: State subdivision premium lots (1–40, 224–226, 236, 237)
 must have at least 38% more floor area than Pine Ridge lots. State also has a
 50 ft rear setback on "specifically described lots" (30 ft on standard lots,
-same as Pine Ridge). Neighbors across the street live
-under different rules — and the graph tells you exactly why.
+same as Pine Ridge). Neighbors across the street live under different rules —
+and the graph tells you exactly why.
 
 ---
 
@@ -204,7 +214,7 @@ ORDER BY d.kind
 | front_setback | min 45 ft | "No residence shall be located … nearer to the front line than 45 feet" |
 | rear_setback | min 30 ft | "… nor nearer to the rear line than 30 feet." |
 | side_setback | min 15 ft (or 10% lot width, whichever greater) | "… nearer to the interior lot side line than 15 feet or 10% …" |
-| side_setback_street | min 30 ft (if side borders a street) | "… in no event nearer than 30 feet to the side line if it borders a public street" |
+| side_setback_street | min 30 ft (if side borders a street) | "… in no event shall it be located nearer than 30 feet to the side line if the side line borders a public street or road" |
 
 Every rule carries the verbatim BOA source quote — judges and homeowners
 can verify against the original PDF.
@@ -265,29 +275,39 @@ validity, renewable 6 months with Commission approval · source: Title 11
 
 ---
 
-## Suggested demo video flow (90 seconds)
+## Suggested demo video flow (~100 seconds, limit is 1–2 minutes)
+
+Before recording: start `relate serve` and `scripts/serve_demo.py`, open Claude Code
+in this repo with the MCP server connected, and open `http://localhost:8742` in a
+browser tab.
 
 | Time | Action | What to show |
 |------|--------|-------------|
-| 0:00 | Open Claude Code in this repo | MCP server already connected, `upzone` tool visible |
+| 0:00 | Open Claude Code in this repo; show the `relate serve` terminal | MCP server connected, `upzone` tools visible: Relate is actually running |
 | 0:08 | Paste system prompt | *"You are a buildability assistant for parcel 800-07706-000…"* |
 | 0:15 | Ask: *"The county GIS says my parcel is type RV — does that mean I can live in an RV here?"* | Claude writes Cypher live, no APN typed by user |
-| 0:35 | Show verdict: PROHIBITED | Highlight the 3-hop traversal path in Claude's response |
-| 0:45 | Ask: *"Why must my neighbor across Tennessee Rd build a bigger house than me?"* | Claude runs boundary query + size comparison |
-| 1:05 | Show: State 1,100–1,450 sqft vs Pine Ridge 1,050 sqft, real addresses | "The difference lives in the graph" |
-| 1:20 | Ask: *"What are my setback rules and where do they come from?"* | Claude returns all 4 setbacks with verbatim BOA source quotes |
-| 1:35 | End | Show `upzone.rl` file — single file, ships in the repo |
+| 0:35 | Show the verdict: PROHIBITED | Point out the 3-hop traversal, and that Claude calls it an interpretation of the BOA |
+| 0:45 | Ask: *"Why must my neighbor across Tennessee Rd build a bigger house than me?"* | Claude runs the boundary query + size comparison: State 1,100–1,450 sqft vs Pine Ridge 1,050 sqft, real addresses |
+| 1:05 | Switch to the browser demo (`localhost:8742`), open the **Graph view** tab, enter `800-07639-000`, click *Show graph* | The same boundary as a picture: Pine Ridge parcels (indigo) and State parcels (cyan) around the white parcel, each subdivision's BOA clauses and rules |
+| 1:20 | Click an orange BOA clause node (e.g. State `cl. 5b`, which requires the 1,450 sqft minimum) | The side panel shows the clause text, `source_ref` (PDF page) and verbatim `source_quote` |
+| 1:30 | Show `upzone.rl` in the repo / `ls -la upzone.rl` | "One file, ships in the repo, judges can open it" |
+| 1:40 | End | |
+
+Optional if time allows (or skip to stay under two minutes): the setback question
+(*"What are my setback rules and where do they come from?"*) with its 4 verbatim BOA
+quotes, or the demo list in the browser's **Query & verdict** tab.
 
 ---
 
 ## Notes on the graph as an MCP tool
 
-- All queries run in **< 3ms** — the graph fits in memory, responses are instant
+- Queries ran in about 0.1–1.5 ms in testing (about 10 ms for a first, uncached plan) — the graph is small and responses feel instant
 - Every result carries a `source_quote` back to the original PDF — verifiable
 - The agent writes Cypher it has never seen before against a schema it learned
   from `get_schema` — this is the "agent-native" property Relate is built for
 - Missing relationships are as informative as present ones (see garage case)
-- Two indexes recommended by the query planner during testing — added to
-  `scripts/build_graph.py` for the next rebuild:
+- Two indexes recommended by the query planner during testing — **not yet added** to
+  `scripts/build_graph.py` (it currently indexes `Parcel.apn`, `Subdivision.name`,
+  `Use.id` and `DimensionalRule.id`):
   - `CREATE INDEX FOR (n:DimensionalRule) ON (n.kind)`
   - `CREATE INDEX FOR (n:Parcel) ON (n.subdivision)`
