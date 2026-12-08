@@ -306,8 +306,9 @@ quotes, or the demo list in the browser's **Query & verdict** tab.
 - The agent writes Cypher it has never seen before against a schema it learned
   from `get_schema` — this is the "agent-native" property Relate is built for
 - Missing relationships are as informative as present ones (see garage case)
-- Two indexes recommended by the query planner during testing — **not yet added** to
-  `scripts/build_graph.py` (it currently indexes `Parcel.apn`, `Subdivision.name`,
-  `Use.id` and `DimensionalRule.id`):
-  - `CREATE INDEX FOR (n:DimensionalRule) ON (n.kind)`
-  - `CREATE INDEX FOR (n:Parcel) ON (n.subdivision)`
+- Two indexes recommended by the query planner during testing are now created by
+  `scripts/build_graph.py` and present in the committed `upzone.rl`:
+  - `CREATE INDEX dr_kind FOR (d:DimensionalRule) ON (d.kind)`: the floor-area,
+    setback and heated-area comparisons filter on `d.kind`
+  - `CREATE INDEX parcel_subdivision FOR (p:Parcel) ON (p.subdivision)`: the
+    Pine Ridge / State boundary query filters on `subdivision`
